@@ -236,16 +236,13 @@ func normalizeGenres(raw string) []string {
 func ensureArtist(ctx context.Context, tx pgx.Tx, name string) (string, error) {
 	key := normalize.Key(name)
 	var id string
+	// DO UPDATE (no-op) garantiza una fila de retorno también cuando otra
+	// transacción acaba de insertar el mismo artista: ON CONFLICT DO NOTHING
+	// no ve la fila recién confirmada por el snapshot de la sentencia.
 	err := tx.QueryRow(ctx, `
-		WITH ins AS (
-			INSERT INTO artists (name, name_norm) VALUES ($1, $2)
-			ON CONFLICT (name_norm) DO NOTHING
-			RETURNING id::text
-		)
-		SELECT id FROM ins
-		UNION ALL
-		SELECT id::text FROM artists WHERE name_norm = $2
-		LIMIT 1`, name, key).Scan(&id)
+		INSERT INTO artists (name, name_norm) VALUES ($1, $2)
+		ON CONFLICT (name_norm) DO UPDATE SET name_norm = EXCLUDED.name_norm
+		RETURNING id::text`, name, key).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("artista %q: %w", name, err)
 	}
@@ -294,6 +291,13 @@ func ensureRelease(ctx context.Context, tx pgx.Tx, title, albumArtistID, release
 func ensureRecording(ctx context.Context, tx pgx.Tx, title string, durationMs int, composer string, artistIDs, genres []string) (string, error) {
 	titleNorm := normalize.Key(title)
 	primaryArtistID := artistIDs[0]
+
+	// Serializa la creación de la misma grabación entre subidas concurrentes
+	// (por ejemplo, el mismo tema en un single y en un álbum).
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`,
+		"recording|"+titleNorm+"|"+primaryArtistID); err != nil {
+		return "", err
+	}
 
 	if durationMs > 0 {
 		var id string
@@ -363,15 +367,9 @@ func ensureGenre(ctx context.Context, tx pgx.Tx, name string) (string, error) {
 	key := normalize.Key(name)
 	var id string
 	err := tx.QueryRow(ctx, `
-		WITH ins AS (
-			INSERT INTO genres (name, name_norm) VALUES ($1, $2)
-			ON CONFLICT (name_norm) DO NOTHING
-			RETURNING id::text
-		)
-		SELECT id FROM ins
-		UNION ALL
-		SELECT id::text FROM genres WHERE name_norm = $2
-		LIMIT 1`, name, key).Scan(&id)
+		INSERT INTO genres (name, name_norm) VALUES ($1, $2)
+		ON CONFLICT (name_norm) DO UPDATE SET name_norm = EXCLUDED.name_norm
+		RETURNING id::text`, name, key).Scan(&id)
 	if err != nil {
 		return "", err
 	}
