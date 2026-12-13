@@ -17,7 +17,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 |---|---|
 | M0 — auditoría de metadatos | ✅ |
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
-| M2 — sync + normalización + admin | ⏳ sync listo; normalización y admin en curso |
+| M2 — sync + normalización + admin | ⏳ sync y catálogo listos; normalización y admin en curso |
 | M3 — Android MVP | ⏳ pendiente |
 | M4 — offline + pulido | ⏳ pendiente |
 
@@ -156,7 +156,7 @@ El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y health che
 
 Render usa `/readyz` como health check del deploy, así que un deploy solo queda live si Postgres y B2 responden.
 
-Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente).
+Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `0.2.0-m2`, `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2.
 
 Notas del plan free:
 
