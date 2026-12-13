@@ -131,6 +131,8 @@ El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y migracione
    curl https://musicapp-api.onrender.com/readyz
    ```
 
+Render usa `/readyz` como health check del deploy, así que un deploy solo queda live si Postgres y B2 responden.
+
 Notas del plan free:
 
 - El servicio duerme tras 15 minutos sin tráfico; la primera petición tarda ~1 minuto en despertarlo.

@@ -21,7 +21,8 @@ services:
     # tras el primer deploy; las migraciones siguientes se lanzan desde local.
     initialDeployHook: ./bin/admin migrate up
     startCommand: ./bin/api
-    healthCheckPath: /healthz
+    # /readyz comprueba Postgres y B2, no solo el proceso.
+    healthCheckPath: /readyz
     maxShutdownDelaySeconds: 30
     autoDeployTrigger: commit
     envVars:
