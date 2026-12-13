@@ -555,6 +555,23 @@ ediciones, `batches` y la UI React quedan para el siguiente corte.
 - Toda operación sobre >100 registros se encola como job con progreso.
 - `wavesurfer.js` solo en la vista de detalle, no en listas.
 
+### 11.3 Implementado en M2
+
+- Login TOTP, refresh automático y cierre de sesión.
+- Resumen con contadores y reconciliación manual.
+- Cola de revisión con filtros, detalle de tags originales y overrides de
+  grabación/edición.
+- Candidatos de duplicados con fusión o rechazo.
+- Edición masiva de compositor/género por artista o edición.
+- Usuarios: alta, desactivación, reset de contraseña y TOTP, revocación de
+  sesiones.
+- El panel se compila con Vite y se embebe en el binario de Go (`/admin`), sin
+  CORS ni despliegue separado.
+
+Pendiente: subida drag-and-drop, merge de artistas/ediciones, lotes y curaduría.
+La edición masiva es síncrona y está acotada a 5000 grabaciones; se moverá a job
+cuando el catálogo lo exija.
+
 ---
 
 ## 12. App Android (Kotlin)

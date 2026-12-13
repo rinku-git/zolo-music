@@ -154,6 +154,42 @@ func TestAdminHTTPFlowAgainstPostgres(t *testing.T) {
 		t.Fatal("el admin recién creado no aparece en el listado")
 	}
 
+	// Reset de TOTP de otro usuario: no puede reiniciarse el propio.
+	rr = doJSON(t, h, http.MethodPost, "/v1/admin/users/"+created.User.ID+"/totp/reset", login.AccessToken, nil)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("reset TOTP propio = %d: %s", rr.Code, rr.Body.String())
+	}
+	listenerName := "itlst_" + uniqueSuffix(t)
+	listener, err := service.CreateUser(ctx, listenerName, testPassword, auth.RoleListener)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer deleteUsers(t, p, listener.User.ID)
+	rr = doJSON(t, h, http.MethodPost, "/v1/admin/users/"+listener.User.ID+"/totp/reset", login.AccessToken, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("reset TOTP ajeno = %d: %s", rr.Code, rr.Body.String())
+	}
+	var reset struct {
+		TOTPSecret string `json:"totp_secret"`
+		TOTPURL    string `json:"totp_url"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &reset); err != nil {
+		t.Fatal(err)
+	}
+	if reset.TOTPSecret == "" || reset.TOTPSecret == listener.TOTPSecret || reset.TOTPURL == "" {
+		t.Fatalf("reset TOTP inesperado: %+v", reset)
+	}
+	code, err := totp.GenerateCode(reset.TOTPSecret, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr = doJSON(t, h, http.MethodPost, "/v1/auth/login", "", map[string]string{
+		"username": listenerName, "password": testPassword, "totp_code": code,
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("login con TOTP nuevo = %d: %s", rr.Code, rr.Body.String())
+	}
+
 	// Logout revoca y el refresh deja de servir.
 	rr = doJSON(t, h, http.MethodPost, "/v1/auth/logout", login.AccessToken, nil)
 	if rr.Code != http.StatusNoContent {

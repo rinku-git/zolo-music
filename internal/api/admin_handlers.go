@@ -160,6 +160,31 @@ func (s *server) revokeSession(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// resetUserTOTP vuelve a enrolar el segundo factor de otro usuario. Reiniciar
+// el propio dejaría al admin sin poder iniciar sesión si no guarda el secreto,
+// así que se remite al CLI.
+func (s *server) resetUserTOTP(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if badUUID(w, id) {
+		return
+	}
+	ac, _ := currentAuth(r.Context())
+	if ac.Claims.Subject == id {
+		writeProblem(w, http.StatusBadRequest, "self_reset", "no puedes reiniciar tu propio TOTP; usa el CLI")
+		return
+	}
+	reset, err := s.opts.Auth.ResetTOTP(r.Context(), id)
+	if err != nil {
+		s.writeAdminError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":        reset.User,
+		"totp_secret": reset.Secret,
+		"totp_url":    reset.URL,
+	})
+}
+
 func (s *server) writeAdminError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrUsernameTaken):

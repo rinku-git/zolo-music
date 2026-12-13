@@ -58,6 +58,8 @@ type Options struct {
 	Catalog   *catalog.Service
 	Admin     *admin.Service
 	Reconcile *reconcile.Service
+	// WebUI sirve el panel React en /admin. Si es nil se omite.
+	WebUI http.Handler
 }
 
 type server struct {
@@ -105,6 +107,7 @@ func (s *server) routes() http.Handler {
 				r.Get("/users", s.listUsers)
 				r.Post("/users", s.createUser)
 				r.Patch("/users/{id}", s.updateUser)
+				r.Post("/users/{id}/totp/reset", s.resetUserTOTP)
 				r.Get("/sessions", s.listSessions)
 				r.Delete("/sessions/{id}", s.revokeSession)
 
@@ -137,6 +140,11 @@ func (s *server) routes() http.Handler {
 			r.Get("/search", s.searchCatalog)
 		})
 	})
+
+	if s.opts.WebUI != nil {
+		// chi entrega la ruta completa; el handler trabaja relativo a /admin.
+		r.Mount("/admin", http.StripPrefix("/admin", s.opts.WebUI))
+	}
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not_found", "ruta no encontrada")

@@ -17,7 +17,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 |---|---|
 | M0 — auditoría de metadatos | ✅ |
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
-| M2 — sync + normalización + admin | ⏳ sync, catálogo, reconciliación y API admin listos; UI React pendiente |
+| M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin y panel React |
 | M3 — Android MVP | ⏳ pendiente |
 | M4 — offline + pulido | ⏳ pendiente |
 
@@ -35,8 +35,8 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 ## Requisitos
 
 - Go 1.26+
-- Docker (para Postgres + MinIO local)
-- Node 20+ (panel admin, más adelante)
+- PostgreSQL 17 (o Docker para levantar Postgres + MinIO)
+- Node 20+ (panel admin)
 - Android Studio (cliente, más adelante)
 
 ---
@@ -78,6 +78,33 @@ curl -X POST http://localhost:8080/v1/auth/login \
   -d '{"username":"admin","password":"...","totp_code":"123456","device_name":"CLI"}'
 ```
 
+### Panel admin
+
+El panel React se compila con Vite y queda embebido en el binario de Go. Se
+sirve en el mismo origen que la API, sin CORS ni un servicio extra:
+
+```bash
+cd web
+npm install
+npm run build        # escribe internal/webui/dist
+cd ..
+go run ./cmd/api     # panel en http://localhost:8080/admin/
+```
+
+Para desarrollo con recarga en caliente:
+
+```bash
+cd web
+npm run dev          # http://localhost:5173
+```
+
+Vite hace proxy de `/v1` a `http://localhost:8080`. Para apuntar a staging:
+`$env:VITE_PROXY_TARGET = "https://musicapp-api-jf2c.onrender.com"; npm run dev`.
+
+`internal/webui/dist` se versiona a propósito: Render compila solo Go y así el
+despliegue del panel viaja con el de la API. Recuerda `npm run build` y commitear
+el resultado cuando cambies la UI.
+
 Otros comandos útiles:
 
 ```bash
@@ -107,6 +134,7 @@ GET    /v1/me                   (Bearer)
 GET    /v1/admin/users          (admin)
 POST   /v1/admin/users          (admin)
 PATCH  /v1/admin/users/{id}     (admin)
+POST   /v1/admin/users/{id}/totp/reset (admin, no sobre uno mismo)
 GET    /v1/admin/sessions       (admin)
 DELETE /v1/admin/sessions/{id}  (admin)
 GET    /v1/admin/stats          (admin)
@@ -132,6 +160,8 @@ GET    /v1/recordings/{id}                     (Bearer)
 GET    /v1/recordings/{id}/stream   → 302      (Bearer)
 GET    /v1/recordings/{id}/download → 302      (Bearer)
 GET    /v1/search?q=&type=&limit=              (Bearer)
+
+GET    /admin/  → panel React embebido (público, exige login)
 ```
 
 Ejemplo de búsqueda y stream:
@@ -149,6 +179,8 @@ curl -L -H "Authorization: Bearer $TOKEN" \
 ## Despliegue en Render (staging)
 
 Staging actual: **https://musicapp-api-jf2c.onrender.com**
+
+Panel admin: **https://musicapp-api-jf2c.onrender.com/admin/** (mismo binario, sin CORS).
 
 El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y health check `/readyz`.
 
@@ -171,7 +203,7 @@ El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y health che
 
 Render usa `/readyz` como health check del deploy, así que un deploy solo queda live si Postgres y B2 responden.
 
-Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `0.2.0-m2`, `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2.
+Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2. El build `0.3.0-m2` añade reconciliación, cola de revisión, candidatos y el panel React embebido en `/admin/`.
 
 Notas del plan free:
 

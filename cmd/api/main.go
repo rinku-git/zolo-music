@@ -20,6 +20,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
 	"github.com/fredyaranmx/musicapp/internal/storage"
+	"github.com/fredyaranmx/musicapp/internal/webui"
 )
 
 func main() {
@@ -64,6 +65,7 @@ func main() {
 			Catalog:   catalog.New(pool),
 			Admin:     admin.New(pool),
 			Reconcile: reconcile.New(pool),
+			WebUI:     webui.New(),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
