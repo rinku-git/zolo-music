@@ -17,7 +17,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 |---|---|
 | M0 — auditoría de metadatos | ✅ |
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
-| M2 — sync + normalización + admin | ⏳ siguiente |
+| M2 — sync + normalización + admin | ⏳ sync listo; normalización y admin en curso |
 | M3 — Android MVP | ⏳ pendiente |
 | M4 — offline + pulido | ⏳ pendiente |
 
@@ -175,6 +175,56 @@ go run ./cmd/sync scan --root "D:\Musica" --hash=false
 
 ---
 
+## M2 — sincronización reanudable
+
+El comando `sync` lee cada MP3 una vez (SHA-256, etiquetas, datos técnicos y
+carátula), sube el audio y la carátula a B2 y registra el archivo en el
+catálogo. El progreso se guarda en SQLite (`~/.musicapp-sync/state.db`), así que
+puedes interrumpir y relanzar sin repetir trabajo.
+
+```bash
+go run ./cmd/sync sync \
+  --root "D:\Musica" \
+  --api https://musicapp-api-jf2c.onrender.com \
+  --concurrency 4
+```
+
+La contraseña y el código TOTP se piden por consola. Para automatizar:
+
+```powershell
+$env:MUSICAPP_USERNAME = "fredyaranmx"
+$env:MUSICAPP_PASSWORD = "..."
+$env:MUSICAPP_TOTP = "123456"
+go run ./cmd/sync sync --root "D:\Musica" --api https://musicapp-api-jf2c.onrender.com
+```
+
+Opciones útiles:
+
+| Flag | Efecto |
+| --- | --- |
+| `--dry-run` | Valida etiquetas y calcula hashes sin red ni subidas |
+| `--limit N` | Procesa solo N archivos (pruebas) |
+| `--force` | Ignora el estado local y reprocesa todo |
+| `--skip-existing=false` | Vuelve a subir audios que ya están en B2 |
+| `--state <ruta>` | Usa otra base de estado |
+| `--concurrency N` | Archivos en paralelo (por defecto 4) |
+
+Comportamiento:
+
+- Un archivo ya subido y sin cambios (`size` + `mtime`) se omite.
+- Si el audio ya existe en B2 pero falta el enlace con la edición, se registra
+  sin volver a subirlo (`linked`).
+- La carátula se sube como objeto inmutable `art/raw/{sha}.{ext}` y se guarda
+  como `art_key` del archivo.
+- Los archivos con etiquetas rotas se cuentan como error y se reintentan en la
+  siguiente pasada.
+- Sale con código ≠ 0 si hubo errores.
+
+Para probar con un solo disco o carpeta, apunta `--root` ahí; para validar sin
+tocar el catálogo usa `--dry-run` o `--limit 5`.
+
+---
+
 ## Tests
 
 ```bash
@@ -198,7 +248,7 @@ export MUSICAPP_TEST_DATABASE_URL="postgres://musicapp:...@localhost:5432/musica
 go test -tags=integration ./internal/integration -v
 ```
 
-Cubre migraciones, login/refresh/logout contra Postgres, TOTP de admin e ingesta con dedupe por SHA-256. Si defines también `MUSICAPP_TEST_B2_BUCKET`, `MUSICAPP_TEST_B2_KEY_ID`, `MUSICAPP_TEST_B2_APP_KEY`, `MUSICAPP_TEST_B2_REGION` y `MUSICAPP_TEST_B2_ENDPOINT`, incluye una subida/descarga real a B2 con limpieza del objeto.
+Cubre migraciones, login/refresh/logout contra Postgres, TOTP de admin, ingesta con dedupe por SHA-256 y el flujo completo del CLI (`sync`): login TOTP, subida real a B2, carátula, reanudación y re-vinculación desde objetos existentes. Si defines también `MUSICAPP_TEST_B2_BUCKET`, `MUSICAPP_TEST_B2_KEY_ID`, `MUSICAPP_TEST_B2_APP_KEY`, `MUSICAPP_TEST_B2_REGION` y `MUSICAPP_TEST_B2_ENDPOINT`, incluye las subidas/descargas reales a B2 con limpieza de objetos.
 
 Sin `MUSICAPP_TEST_DATABASE_URL` esos tests se saltan, así que `go test ./...` sigue funcionando en cualquier máquina.
 

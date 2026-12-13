@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/fredyaranmx/musicapp/internal/ingest"
@@ -56,6 +57,8 @@ type ingestPresignRequest struct {
 	Size        int64  `json:"size"`
 	Parts       int    `json:"parts"`
 	ContentType string `json:"content_type"`
+	Kind        string `json:"kind"`
+	Ext         string `json:"ext"`
 }
 
 type presignPart struct {
@@ -87,6 +90,27 @@ func (s *server) ingestPresign(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Size <= 0 {
 		writeProblem(w, http.StatusBadRequest, "invalid_size", "tamaño inválido")
+		return
+	}
+	if req.Kind == "art" {
+		ext, ok := artExt(req.Ext, req.ContentType)
+		if !ok {
+			writeProblem(w, http.StatusBadRequest, "invalid_art_ext", "extensión de carátula inválida (jpg, png o webp)")
+			return
+		}
+		key := storage.RawArtKey(req.SHA256, ext)
+		url, err := s.opts.Storage.PresignPut(r.Context(), key, presignUploadTTL)
+		if err != nil {
+			s.storageError(w, "presign art", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, ingestPresignResponse{
+			Mode: "single", Key: key, URL: url, ExpiresIn: int64(presignUploadTTL.Seconds()),
+		})
+		return
+	}
+	if req.Kind != "" && req.Kind != "audio" {
+		writeProblem(w, http.StatusBadRequest, "invalid_kind", "kind debe ser audio o art")
 		return
 	}
 	if req.Parts <= 0 {
@@ -208,5 +232,30 @@ func (s *server) writeIngestError(w http.ResponseWriter, err error) {
 	default:
 		s.log.Error("ingest register", "error", err)
 		writeProblem(w, http.StatusInternalServerError, "internal_error", "no se pudo registrar el archivo")
+	}
+}
+
+// artExt normaliza la extensión de una carátula. Acepta "jpeg" como alias de
+// "jpg" y, si no viene extensión, la deduce del content-type.
+func artExt(ext, contentType string) (string, bool) {
+	ext = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(ext, ".")))
+	if ext == "" {
+		switch strings.ToLower(strings.TrimSpace(contentType)) {
+		case "image/jpeg", "image/jpg":
+			ext = "jpg"
+		case "image/png":
+			ext = "png"
+		case "image/webp":
+			ext = "webp"
+		}
+	}
+	if ext == "jpeg" {
+		ext = "jpg"
+	}
+	switch ext {
+	case "jpg", "png", "webp":
+		return "." + ext, true
+	default:
+		return "", false
 	}
 }

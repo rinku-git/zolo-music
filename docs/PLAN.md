@@ -236,22 +236,27 @@ Con 50k archivos (~400 GB), subir por navegador es inviable, y hacer que el serv
 # Auditoría: NO sube nada. Genera informe HTML + JSON. (M0)
 musicapp-sync scan --root "D:\Musica" --out informe.html --json informe.json
 
-# Sincronización reanudable
+# Sincronización reanudable (M2, implementado)
 musicapp-sync sync --root "D:\Musica" \
-  --api https://api.musicapp.example \
-  --concurrency 6 \
+  --api https://musicapp-api-jf2c.onrender.com \
+  --concurrency 4 \
   --skip-existing
 ```
+
+Las credenciales se piden por consola o se leen de `MUSICAPP_USERNAME`,
+`MUSICAPP_PASSWORD` y `MUSICAPP_TOTP`. Flags: `--dry-run`, `--force`,
+`--limit N`, `--state ruta.db`, `--skip-existing=false`.
 
 ### 6.3 Flujo por archivo
 
 ```
 walk (determinista, ordenado)
- ├─ sha256 + tamaño + técnicos (streaming, una pasada)
+ ├─ sha256 + tamaño + técnicos (una pasada, archivo en memoria)
  ├─ parse ID3 → raw tags JSON
- ├─ extrae APIC → art/raw/{sha}.jpg  (si existe)
- ├─ POST /v1/ingest/check        → ¿existe el hash? → saltar
- ├─ presign multipart            → subir audio a B2
+ ├─ extrae APIC → art/raw/{sha}.{ext}  (si existe y es >= 300px)
+ ├─ POST /v1/ingest/check        → ¿existe el hash? → solo vincular
+ ├─ POST /v1/ingest/presign      → PUT del audio a B2
+ ├─ PUT de la carátula           → art/raw/{sha}.{ext}
  ├─ POST /v1/ingest/complete     → {hash, raw_tags, técnicos, art_key}
  └─ guardar estado en SQLite local
 ```
@@ -274,11 +279,11 @@ Reanudar = releer `local_files`, saltar `uploaded`/`skipped` cuyo `(size, mtime)
 
 ### 6.5 Salida y ergonomía
 
-- Barra de progreso global + por archivo, con velocidad y ETA.
-- Resumen final: subidos, saltados, errores, bytes.
-- `--dry-run` implícito en `scan`.
+- Progreso por archivo y resumen final: subidos, vinculados, omitidos, errores y bytes.
+- `--dry-run` valida etiquetas y hashes sin red.
 - Código de salida ≠ 0 si hay errores (útil para scripts).
-- Log estructurado opcional (`--log-json`).
+- La contraseña se pide sin eco; el TOTP se puede pasar por entorno.
+- Pendiente: barra con ETA y `--log-json`.
 
 ---
 
