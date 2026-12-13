@@ -121,10 +121,10 @@ El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y migracione
 4. El primer deploy ejecuta `admin migrate up` con `initialDeployHook`.
 5. Crea el admin desde tu máquina usando la **External Database URL** de Render:
    ```powershell
-   $env:MUSICAPP_DATABASE_URL = "postgres://...external..."
+   $env:MUSICAPP_DATABASE_URL = "postgresql://...@....oregon-postgres.render.com/musicapp?sslmode=require"
    go run ./cmd/admin create-user --username fredyaranmx --role admin
    ```
-   La URL externa está en el dashboard de la base, en *Connect*. El `.env` local se ignora para esa variable porque ya viene definida en el entorno.
+   La URL externa está en el dashboard de la base, en *Connect*. Render rechaza `sslmode=disable`, así que añade `?sslmode=require` si la URL no lo trae. El `.env` local se ignora para esa variable porque ya viene definida en el entorno.
 6. Verifica:
    ```bash
    curl https://musicapp-api.onrender.com/healthz
@@ -134,8 +134,8 @@ El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y migracione
 Notas del plan free:
 
 - El servicio duerme tras 15 minutos sin tráfico; la primera petición tarda ~1 minuto en despertarlo.
-- El Postgres free expira a los 30 días y no tiene backups. Para algo permanente, súbelo a `0.5c-1g`.
-- No hay shell ni `preDeployCommand`: para migraciones posteriores, ejecuta `admin migrate up` desde local apuntando a la URL externa antes de desplegar.
+- El Postgres free tiene 1 GB, expira a los 30 días y no tiene backups. Para algo permanente, súbelo a un plan de pago (por ejemplo `0.5c-1g`) antes de que expire.
+- No hay shell ni `preDeployCommand`: `initialDeployHook` ejecuta las migraciones solo tras el primer deploy. Para migraciones posteriores, ejecuta `admin migrate up` desde local apuntando a la URL externa y luego redespliega.
 - `MUSICAPP_PUBLIC_BASE_URL` debe ser la URL pública real; si Render asigna otra, actualízala en el dashboard.
 - Para producción usa un bucket B2 distinto de `musicapp-dev`.
 

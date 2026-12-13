@@ -1,7 +1,9 @@
-# Render Blueprint para staging.
+# Render Blueprint para staging (plan free).
 #
-# Crea la API y una Postgres gestionada en la misma región. Las migraciones
-# corren con el pre-deploy command, antes de arrancar la versión nueva.
+# Crea la API y una Postgres gestionada en la misma región. El plan free no
+# soporta preDeployCommand, así que las migraciones se ejecutan una sola vez
+# con initialDeployHook, después del primer deploy correcto. Las migraciones
+# posteriores se lanzan desde local contra la URL externa de la base.
 #
 # Los secretos marcados con `sync: false` se piden en el dashboard y no se
 # guardan en el repositorio.
