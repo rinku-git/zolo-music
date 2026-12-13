@@ -23,7 +23,6 @@ services:
     startCommand: ./bin/api
     # /readyz comprueba Postgres y B2, no solo el proceso.
     healthCheckPath: /readyz
-    maxShutdownDelaySeconds: 30
     autoDeployTrigger: commit
     envVars:
       - key: MUSICAPP_ENV
