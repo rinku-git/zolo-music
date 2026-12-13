@@ -50,7 +50,7 @@ func TestSyncCLIEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cliente B2: %v", err)
 	}
-	h := testHandler(service, tokens, b2, ingest.New(p))
+	h := testHandler(p, service, tokens, b2, ingest.New(p))
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
@@ -83,7 +83,7 @@ func TestSyncCLIEndToEnd(t *testing.T) {
 			{ID: "TPE1", Value: artist, Encoding: 3},
 			{ID: "TPE2", Value: artist, Encoding: 3},
 			{ID: "TALB", Value: album, Encoding: 3},
-			{ID: "TRCK", Value: itoaTrack(i + 1, len(files)), Encoding: 3},
+			{ID: "TRCK", Value: itoaTrack(i+1, len(files)), Encoding: 3},
 			{ID: "TYER", Value: "2026", Encoding: 3},
 			{ID: "TCON", Value: genre, Encoding: 3},
 		}

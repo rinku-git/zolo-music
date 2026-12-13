@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/fredyaranmx/musicapp/internal/auth"
+	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/storage"
@@ -49,6 +50,7 @@ type Options struct {
 	Tokens  *auth.TokenManager
 	Storage ObjectStore
 	Ingest  *ingest.Service
+	Catalog *catalog.Service
 }
 
 type server struct {
@@ -106,6 +108,16 @@ func (s *server) routes() http.Handler {
 				r.Post("/presign", s.ingestPresign)
 				r.Post("/complete", s.ingestComplete)
 			})
+
+			r.Get("/artists", s.listArtists)
+			r.Get("/artists/{id}", s.getArtist)
+			r.Get("/releases", s.listReleases)
+			r.Get("/releases/{id}", s.getRelease)
+			r.Get("/releases/{id}/art", s.getReleaseArt)
+			r.Get("/recordings/{id}", s.getRecording)
+			r.Get("/recordings/{id}/stream", s.streamRecording)
+			r.Get("/recordings/{id}/download", s.downloadRecording)
+			r.Get("/search", s.searchCatalog)
 		})
 	})
 
@@ -153,14 +165,14 @@ func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "ready", "env": s.opts.Config.Env, "version": "0.2.0-m1", "checks": checks,
+		"status": "ready", "env": s.opts.Config.Env, "version": "0.2.0-m2", "checks": checks,
 	})
 }
 
 func (s *server) ping(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "pong",
-		"version": "0.2.0-m1",
+		"version": "0.2.0-m2",
 	})
 }
 

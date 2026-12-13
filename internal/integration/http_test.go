@@ -16,10 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pquerna/otp/totp"
 
 	"github.com/fredyaranmx/musicapp/internal/api"
 	"github.com/fredyaranmx/musicapp/internal/auth"
+	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/storage"
@@ -33,15 +35,19 @@ type loginResponse struct {
 	User         auth.PublicUser `json:"user"`
 }
 
-func testHandler(service *auth.Service, tokens *auth.TokenManager, store api.ObjectStore, ingestService *ingest.Service) http.Handler {
-	return api.New(api.Options{
+func testHandler(p *pgxpool.Pool, service *auth.Service, tokens *auth.TokenManager, store api.ObjectStore, ingestService *ingest.Service) http.Handler {
+	opts := api.Options{
 		Config:  config.Config{Env: "test", JWTIssuer: "musicapp-it"},
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Auth:    service,
 		Tokens:  tokens,
 		Storage: store,
 		Ingest:  ingestService,
-	})
+	}
+	if p != nil {
+		opts.Catalog = catalog.New(p)
+	}
+	return api.New(opts)
 }
 
 func doJSON(t *testing.T, h http.Handler, method, path, bearer string, body any) *httptest.ResponseRecorder {
@@ -95,7 +101,7 @@ func TestAdminHTTPFlowAgainstPostgres(t *testing.T) {
 	p := requireDB(t)
 	ctx := context.Background()
 	service, tokens := newAuthService(p)
-	h := testHandler(service, tokens, nil, nil)
+	h := testHandler(p, service, tokens, nil, nil)
 
 	username := "itweb_" + uniqueSuffix(t)
 	created, err := service.CreateUser(ctx, username, testPassword, auth.RoleAdmin)
@@ -182,7 +188,7 @@ func TestIngestHTTPEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cliente B2: %v", err)
 	}
-	h := testHandler(service, tokens, b2, ingest.New(p))
+	h := testHandler(p, service, tokens, b2, ingest.New(p))
 
 	suffix := uniqueSuffix(t)
 	username := "ite2e_" + suffix

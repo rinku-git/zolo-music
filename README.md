@@ -87,7 +87,7 @@ go run ./cmd/admin disable-user --username alguien
 go run ./cmd/worker
 ```
 
-### API M1
+### API
 
 ```
 GET    /healthz
@@ -107,6 +107,26 @@ DELETE /v1/admin/sessions/{id}  (admin)
 POST   /v1/ingest/check         (admin)
 POST   /v1/ingest/presign       (admin)
 POST   /v1/ingest/complete      (admin)
+
+GET    /v1/artists?after=&limit=              (Bearer)
+GET    /v1/artists/{id}                        (Bearer)
+GET    /v1/releases?after=&limit=&type=&artist_id=  (Bearer)
+GET    /v1/releases/{id}                       (Bearer)
+GET    /v1/releases/{id}/art    → 302 a B2     (Bearer)
+GET    /v1/recordings/{id}                     (Bearer)
+GET    /v1/recordings/{id}/stream   → 302      (Bearer)
+GET    /v1/recordings/{id}/download → 302      (Bearer)
+GET    /v1/search?q=&type=&limit=              (Bearer)
+```
+
+Ejemplo de búsqueda y stream:
+
+```bash
+TOKEN="..."   # access_token del login
+curl -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/v1/search?q=provenza"
+curl -L -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/v1/recordings/<id>/stream" -o tema.mp3
 ```
 
 ---

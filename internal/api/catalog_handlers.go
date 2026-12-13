@@ -1,0 +1,222 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/fredyaranmx/musicapp/internal/catalog"
+)
+
+const (
+	presignStreamTTL   = 15 * time.Minute
+	presignDownloadTTL = 60 * time.Minute
+	presignArtTTL      = 60 * time.Minute
+)
+
+var releaseTypes = map[string]bool{
+	"album": true, "single": true, "ep": true, "compilation": true,
+	"soundtrack": true, "live": true, "other": true,
+}
+
+func (s *server) catalogReady(w http.ResponseWriter) bool {
+	if s.opts.Catalog == nil {
+		writeProblem(w, http.StatusServiceUnavailable, "catalog_unavailable", "catálogo no configurado")
+		return false
+	}
+	return true
+}
+
+// listLimit lee ?limit. Devuelve false si el valor es inválido.
+func listLimit(r *http.Request) (int, bool) {
+	raw := strings.TrimSpace(r.URL.Query().Get("limit"))
+	if raw == "" {
+		return catalog.DefaultLimit, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 || n > catalog.MaxLimit {
+		return 0, false
+	}
+	return n, true
+}
+
+func (s *server) listArtists(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	limit, ok := listLimit(r)
+	if !ok {
+		writeProblem(w, http.StatusBadRequest, "invalid_limit", "limit debe estar entre 1 y 200")
+		return
+	}
+	page, err := s.opts.Catalog.Artists(r.Context(), catalog.ListOptions{
+		After: r.URL.Query().Get("after"),
+		Limit: limit,
+	})
+	if err != nil {
+		s.writeCatalogError(w, "listar artistas", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *server) getArtist(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	artist, err := s.opts.Catalog.ArtistDetail(r.Context(), id)
+	if err != nil {
+		s.writeCatalogError(w, "obtener artista", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, artist)
+}
+
+func (s *server) listReleases(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	limit, ok := listLimit(r)
+	if !ok {
+		writeProblem(w, http.StatusBadRequest, "invalid_limit", "limit debe estar entre 1 y 200")
+		return
+	}
+	q := r.URL.Query()
+	releaseType := strings.TrimSpace(q.Get("type"))
+	if releaseType != "" && !releaseTypes[releaseType] {
+		writeProblem(w, http.StatusBadRequest, "invalid_type", "tipo de edición inválido")
+		return
+	}
+	page, err := s.opts.Catalog.Releases(r.Context(), catalog.ListOptions{
+		After:    q.Get("after"),
+		Limit:    limit,
+		Type:     releaseType,
+		ArtistID: strings.TrimSpace(q.Get("artist_id")),
+	})
+	if err != nil {
+		s.writeCatalogError(w, "listar ediciones", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	release, err := s.opts.Catalog.ReleaseDetail(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.writeCatalogError(w, "obtener edición", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, release)
+}
+
+func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	rec, err := s.opts.Catalog.RecordingDetail(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.writeCatalogError(w, "obtener grabación", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
+}
+
+func (s *server) streamRecording(w http.ResponseWriter, r *http.Request) {
+	s.redirectRecording(w, r, presignStreamTTL)
+}
+
+func (s *server) downloadRecording(w http.ResponseWriter, r *http.Request) {
+	s.redirectRecording(w, r, presignDownloadTTL)
+}
+
+func (s *server) redirectRecording(w http.ResponseWriter, r *http.Request, ttl time.Duration) {
+	if !s.catalogReady(w) {
+		return
+	}
+	if s.opts.Storage == nil {
+		writeProblem(w, http.StatusServiceUnavailable, "storage_unavailable", "almacenamiento no configurado")
+		return
+	}
+	key, err := s.opts.Catalog.StreamKey(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.writeCatalogError(w, "buscar archivo de audio", err)
+		return
+	}
+	url, err := s.opts.Storage.PresignGet(r.Context(), key, ttl)
+	if err != nil {
+		s.storageError(w, "presign get", err)
+		return
+	}
+	http.Redirect(w, r, url, http.StatusFound)
+}
+
+func (s *server) getReleaseArt(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	if s.opts.Storage == nil {
+		writeProblem(w, http.StatusServiceUnavailable, "storage_unavailable", "almacenamiento no configurado")
+		return
+	}
+	key, err := s.opts.Catalog.ArtKey(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.writeCatalogError(w, "buscar carátula", err)
+		return
+	}
+	url, err := s.opts.Storage.PresignGet(r.Context(), key, presignArtTTL)
+	if err != nil {
+		s.storageError(w, "presign art get", err)
+		return
+	}
+	http.Redirect(w, r, url, http.StatusFound)
+}
+
+func (s *server) searchCatalog(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	limit, ok := listLimit(r)
+	if !ok {
+		writeProblem(w, http.StatusBadRequest, "invalid_limit", "limit debe estar entre 1 y 200")
+		return
+	}
+	typ := strings.TrimSpace(r.URL.Query().Get("type"))
+	switch typ {
+	case "", "artists", "releases", "recordings":
+	default:
+		writeProblem(w, http.StatusBadRequest, "invalid_type", "type debe ser artists, releases o recordings")
+		return
+	}
+	results, err := s.opts.Catalog.Search(r.Context(), catalog.SearchOptions{
+		Query: r.URL.Query().Get("q"),
+		Type:  typ,
+		Limit: limit,
+	})
+	if err != nil {
+		s.writeCatalogError(w, "buscar", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, results)
+}
+
+func (s *server) writeCatalogError(w http.ResponseWriter, op string, err error) {
+	switch {
+	case errors.Is(err, catalog.ErrNotFound):
+		writeProblem(w, http.StatusNotFound, "not_found", "recurso no encontrado")
+	case errors.Is(err, catalog.ErrInvalidCursor):
+		writeProblem(w, http.StatusBadRequest, "invalid_cursor", "cursor de paginación inválido")
+	case errors.Is(err, catalog.ErrEmptyQuery):
+		writeProblem(w, http.StatusBadRequest, "empty_query", "falta el parámetro q")
+	default:
+		s.log.Error("catalog", "op", op, "error", err)
+		writeProblem(w, http.StatusInternalServerError, "internal_error", "error consultando el catálogo")
+	}
+}

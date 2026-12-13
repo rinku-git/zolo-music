@@ -1,0 +1,658 @@
+// Package catalog expone las consultas de lectura del catálogo: artistas,
+// ediciones, grabaciones y búsqueda. Es la base del cliente Android.
+package catalog
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/fredyaranmx/musicapp/pkg/normalize"
+)
+
+// ErrNotFound indica que el recurso no existe o está borrado.
+var ErrNotFound = errors.New("no encontrado")
+
+// ErrInvalidCursor indica un cursor de paginación mal formado.
+var ErrInvalidCursor = errors.New("cursor inválido")
+
+// ErrEmptyQuery indica una búsqueda sin texto.
+var ErrEmptyQuery = errors.New("consulta vacía")
+
+// DefaultLimit y MaxLimit acotan la paginación.
+const (
+	DefaultLimit = 50
+	MaxLimit     = 200
+)
+
+// Service consulta el catálogo en PostgreSQL.
+type Service struct {
+	pool *pgxpool.Pool
+}
+
+// New construye el servicio.
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+
+// ArtistRef es la vista mínima de un artista.
+type ArtistRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Artist es un artista con datos de catálogo.
+type Artist struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	SortName     string `json:"sort_name,omitempty"`
+	ReleaseCount int    `json:"release_count"`
+	HasArt       bool   `json:"has_art"`
+	norm         string
+}
+
+// ArtistPage es una página de artistas.
+type ArtistPage struct {
+	Artists   []Artist `json:"artists"`
+	NextAfter string   `json:"next_after,omitempty"`
+}
+
+// Release es una edición en un listado.
+type Release struct {
+	ID          string     `json:"id"`
+	Title       string     `json:"title"`
+	Type        string     `json:"type"`
+	Year        *int       `json:"year,omitempty"`
+	AlbumArtist *ArtistRef `json:"album_artist,omitempty"`
+	TrackCount  int        `json:"track_count"`
+	HasArt      bool       `json:"has_art"`
+	norm        string
+}
+
+// ReleasePage es una página de ediciones.
+type ReleasePage struct {
+	Releases  []Release `json:"releases"`
+	NextAfter string    `json:"next_after,omitempty"`
+}
+
+// ReleaseTrack es una posición dentro de una edición.
+type ReleaseTrack struct {
+	ID           string   `json:"id"`
+	RecordingID  string   `json:"recording_id"`
+	Title        string   `json:"title"`
+	Artists      []string `json:"artists,omitempty"`
+	DiscNo       *int     `json:"disc_no,omitempty"`
+	TrackNo      *int     `json:"track_no,omitempty"`
+	DurationMS   *int     `json:"duration_ms,omitempty"`
+	HasFile      bool     `json:"has_file"`
+	IsPrimaryArt bool     `json:"-"`
+}
+
+// ReleaseDetail es una edición con sus pistas.
+type ReleaseDetail struct {
+	Release
+	Tracks []ReleaseTrack `json:"tracks"`
+}
+
+// Appearance describe una edición donde aparece una grabación.
+type Appearance struct {
+	ReleaseID   string     `json:"release_id"`
+	Title       string     `json:"title"`
+	Type        string     `json:"type"`
+	Year        *int       `json:"year,omitempty"`
+	AlbumArtist *ArtistRef `json:"album_artist,omitempty"`
+	DiscNo      *int       `json:"disc_no,omitempty"`
+	TrackNo     *int       `json:"track_no,omitempty"`
+}
+
+// Recording es una grabación con sus artistas y apariciones.
+type Recording struct {
+	ID          string       `json:"id"`
+	Title       string       `json:"title"`
+	DurationMS  *int         `json:"duration_ms,omitempty"`
+	Genre       string       `json:"genre,omitempty"`
+	Artists     []ArtistRef  `json:"artists"`
+	Appearances []Appearance `json:"appearances"`
+	HasFile     bool         `json:"has_file"`
+}
+
+// RecordingSummary es una grabación en resultados de búsqueda.
+type RecordingSummary struct {
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Artists    []string `json:"artists,omitempty"`
+	DurationMS *int     `json:"duration_ms,omitempty"`
+	HasFile    bool     `json:"has_file"`
+}
+
+// SearchResults agrupa los resultados por tipo.
+type SearchResults struct {
+	Query      string             `json:"query"`
+	Artists    []Artist           `json:"artists"`
+	Releases   []Release          `json:"releases"`
+	Recordings []RecordingSummary `json:"recordings"`
+}
+
+// Options de listado.
+type ListOptions struct {
+	After    string
+	Limit    int
+	Type     string
+	ArtistID string
+}
+
+// SearchOptions configura una búsqueda.
+type SearchOptions struct {
+	Query string
+	Type  string
+	Limit int
+}
+
+func clampLimit(n int) int {
+	if n <= 0 {
+		return DefaultLimit
+	}
+	if n > MaxLimit {
+		return MaxLimit
+	}
+	return n
+}
+
+const cursorSep = "\x1f"
+
+func encodeCursor(parts ...string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(strings.Join(parts, cursorSep)))
+}
+
+func decodeCursor(s string) ([]string, bool) {
+	if s == "" {
+		return nil, true
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return nil, false
+	}
+	parts := strings.Split(string(raw), cursorSep)
+	if len(parts) != 2 || parts[1] == "" {
+		return nil, false
+	}
+	return parts, true
+}
+
+// Artists devuelve artistas ordenados por nombre normalizado.
+func (s *Service) Artists(ctx context.Context, opts ListOptions) (ArtistPage, error) {
+	limit := clampLimit(opts.Limit)
+	cursor, ok := decodeCursor(opts.After)
+	if !ok {
+		return ArtistPage{}, ErrInvalidCursor
+	}
+
+	sql := `
+		SELECT a.id, a.name, COALESCE(a.sort_name, ''),
+			(SELECT count(*) FROM releases r
+			 WHERE r.album_artist_id = a.id AND r.deleted_at IS NULL),
+			EXISTS (
+				SELECT 1 FROM releases r
+				JOIN release_tracks rt ON rt.release_id = r.id
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				JOIN track_files tf ON tf.id = rtf.track_file_id
+				WHERE r.album_artist_id = a.id AND tf.art_key IS NOT NULL
+			), a.name_norm
+		FROM artists a`
+	args := []any{}
+	if cursor != nil {
+		sql += ` WHERE (a.name_norm, a.id) > ($1, $2)`
+		args = append(args, cursor[0], cursor[1])
+	}
+	sql += fmt.Sprintf(` ORDER BY a.name_norm, a.id LIMIT %d`, limit+1)
+
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return ArtistPage{}, err
+	}
+	defer rows.Close()
+
+	page := ArtistPage{Artists: []Artist{}}
+	for rows.Next() {
+		var a Artist
+		if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.HasArt, &a.norm); err != nil {
+			return ArtistPage{}, err
+		}
+		page.Artists = append(page.Artists, a)
+	}
+	if err := rows.Err(); err != nil {
+		return ArtistPage{}, err
+	}
+	if len(page.Artists) > limit {
+		page.Artists = page.Artists[:limit]
+		last := page.Artists[limit-1]
+		page.NextAfter = encodeCursor(last.norm, last.ID)
+	}
+	return page, nil
+}
+
+func (s *Service) artist(ctx context.Context, id string) (*Artist, error) {
+	var a Artist
+	err := s.pool.QueryRow(ctx, `
+		SELECT a.id, a.name, COALESCE(a.sort_name, ''),
+			(SELECT count(*) FROM releases r
+			 WHERE r.album_artist_id = a.id AND r.deleted_at IS NULL),
+			a.name_norm
+		FROM artists a WHERE a.id = $1`, id).
+		Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.norm)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// ArtistDetail es un artista con sus ediciones.
+type ArtistDetail struct {
+	Artist
+	Releases []Release `json:"releases"`
+}
+
+// Artist devuelve un artista con sus ediciones.
+func (s *Service) ArtistDetail(ctx context.Context, id string) (ArtistDetail, error) {
+	a, err := s.artist(ctx, id)
+	if err != nil {
+		return ArtistDetail{}, err
+	}
+	releases, err := s.releasesByArtist(ctx, id, 500)
+	if err != nil {
+		return ArtistDetail{}, err
+	}
+	return ArtistDetail{Artist: *a, Releases: releases}, nil
+}
+
+func (s *Service) releasesByArtist(ctx context.Context, artistID string, limit int) ([]Release, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
+			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			EXISTS (
+				SELECT 1 FROM release_tracks rt
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				JOIN track_files tf ON tf.id = rtf.track_file_id
+				WHERE rt.release_id = r.id AND tf.art_key IS NOT NULL
+			)
+		FROM releases r
+		LEFT JOIN artists ar ON ar.id = r.album_artist_id
+		WHERE r.album_artist_id = $1 AND r.deleted_at IS NULL
+		ORDER BY r.year NULLS LAST, r.title_norm
+		LIMIT $2`, artistID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanReleases(rows)
+}
+
+func scanReleases(rows pgx.Rows) ([]Release, error) {
+	out := []Release{}
+	for rows.Next() {
+		var r Release
+		var artistID, artistName *string
+		if err := rows.Scan(&r.ID, &r.Title, &r.norm, &r.Type, &r.Year, &artistID, &artistName,
+			&r.TrackCount, &r.HasArt); err != nil {
+			return nil, err
+		}
+		if artistID != nil && artistName != nil {
+			r.AlbumArtist = &ArtistRef{ID: *artistID, Name: *artistName}
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// Releases devuelve ediciones paginadas.
+func (s *Service) Releases(ctx context.Context, opts ListOptions) (ReleasePage, error) {
+	limit := clampLimit(opts.Limit)
+	cursor, ok := decodeCursor(opts.After)
+	if !ok {
+		return ReleasePage{}, ErrInvalidCursor
+	}
+
+	var where []string
+	var args []any
+	add := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	if opts.Type != "" {
+		where = append(where, "r.release_type = "+add(opts.Type))
+	}
+	if opts.ArtistID != "" {
+		where = append(where, "r.album_artist_id = "+add(opts.ArtistID))
+	}
+	if cursor != nil {
+		p1, p2 := add(cursor[0]), add(cursor[1])
+		where = append(where, fmt.Sprintf("(r.title_norm, r.id) > (%s, %s)", p1, p2))
+	}
+	where = append(where, "r.deleted_at IS NULL")
+
+	sql := `
+		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
+			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			EXISTS (
+				SELECT 1 FROM release_tracks rt
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				JOIN track_files tf ON tf.id = rtf.track_file_id
+				WHERE rt.release_id = r.id AND tf.art_key IS NOT NULL
+			)
+		FROM releases r
+		LEFT JOIN artists ar ON ar.id = r.album_artist_id
+		WHERE ` + strings.Join(where, " AND ") + `
+		ORDER BY r.title_norm, r.id
+		LIMIT ` + fmt.Sprint(limit+1)
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return ReleasePage{}, err
+	}
+	defer rows.Close()
+
+	list, err := scanReleases(rows)
+	if err != nil {
+		return ReleasePage{}, err
+	}
+	page := ReleasePage{Releases: list}
+	if len(list) > limit {
+		page.Releases = list[:limit]
+		last := page.Releases[limit-1]
+		page.NextAfter = encodeCursor(last.norm, last.ID)
+	}
+	return page, nil
+}
+
+// Release devuelve una edición con sus pistas.
+func (s *Service) ReleaseDetail(ctx context.Context, id string) (ReleaseDetail, error) {
+	var d ReleaseDetail
+	var artistID, artistName *string
+	err := s.pool.QueryRow(ctx, `
+		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
+			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			EXISTS (
+				SELECT 1 FROM release_tracks rt
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				JOIN track_files tf ON tf.id = rtf.track_file_id
+				WHERE rt.release_id = r.id AND tf.art_key IS NOT NULL
+			)
+		FROM releases r
+		LEFT JOIN artists ar ON ar.id = r.album_artist_id
+		WHERE r.id = $1 AND r.deleted_at IS NULL`, id).
+		Scan(&d.ID, &d.Title, &d.norm, &d.Type, &d.Year, &artistID, &artistName, &d.TrackCount, &d.HasArt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ReleaseDetail{}, ErrNotFound
+	}
+	if err != nil {
+		return ReleaseDetail{}, err
+	}
+	if artistID != nil && artistName != nil {
+		d.AlbumArtist = &ArtistRef{ID: *artistID, Name: *artistName}
+	}
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT rt.id, rt.recording_id, COALESCE(rt.title, rec.title),
+			COALESCE(array_agg(DISTINCT ar.name) FILTER (WHERE ar.name IS NOT NULL), '{}'),
+			rt.disc_no, rt.track_no, rec.duration_ms,
+			EXISTS (SELECT 1 FROM release_track_files rtf WHERE rtf.release_track_id = rt.id)
+		FROM release_tracks rt
+		JOIN recordings rec ON rec.id = rt.recording_id
+		LEFT JOIN recording_artists ra ON ra.recording_id = rec.id AND ra.role = 'primary'
+		LEFT JOIN artists ar ON ar.id = ra.artist_id
+		WHERE rt.release_id = $1
+		GROUP BY rt.id, rec.title, rec.duration_ms
+		ORDER BY rt.disc_no NULLS FIRST, rt.track_no NULLS FIRST, rt.created_at`, id)
+	if err != nil {
+		return ReleaseDetail{}, err
+	}
+	defer rows.Close()
+
+	d.Tracks = []ReleaseTrack{}
+	for rows.Next() {
+		var t ReleaseTrack
+		if err := rows.Scan(&t.ID, &t.RecordingID, &t.Title, &t.Artists,
+			&t.DiscNo, &t.TrackNo, &t.DurationMS, &t.HasFile); err != nil {
+			return ReleaseDetail{}, err
+		}
+		d.Tracks = append(d.Tracks, t)
+	}
+	if err := rows.Err(); err != nil {
+		return ReleaseDetail{}, err
+	}
+	return d, nil
+}
+
+// RecordingDetail devuelve una grabación con artistas y apariciones.
+func (s *Service) RecordingDetail(ctx context.Context, id string) (Recording, error) {
+	var r Recording
+	err := s.pool.QueryRow(ctx, `
+		SELECT rec.id, rec.title, rec.duration_ms, COALESCE(g.name, ''),
+			EXISTS (
+				SELECT 1 FROM release_tracks rt
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				WHERE rt.recording_id = rec.id
+			)
+		FROM recordings rec
+		LEFT JOIN genres g ON g.id = rec.genre_id
+		WHERE rec.id = $1 AND rec.deleted_at IS NULL`, id).
+		Scan(&r.ID, &r.Title, &r.DurationMS, &r.Genre, &r.HasFile)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Recording{}, ErrNotFound
+	}
+	if err != nil {
+		return Recording{}, err
+	}
+
+	arRows, err := s.pool.Query(ctx, `
+		SELECT a.id, a.name FROM recording_artists ra
+		JOIN artists a ON a.id = ra.artist_id
+		WHERE ra.recording_id = $1
+		ORDER BY ra.position, a.name`, id)
+	if err != nil {
+		return Recording{}, err
+	}
+	defer arRows.Close()
+	r.Artists = []ArtistRef{}
+	for arRows.Next() {
+		var a ArtistRef
+		if err := arRows.Scan(&a.ID, &a.Name); err != nil {
+			return Recording{}, err
+		}
+		r.Artists = append(r.Artists, a)
+	}
+	if err := arRows.Err(); err != nil {
+		return Recording{}, err
+	}
+
+	apRows, err := s.pool.Query(ctx, `
+		SELECT r.id, r.title, r.release_type, r.year, ar.id, ar.name,
+			rt.disc_no, rt.track_no
+		FROM release_tracks rt
+		JOIN releases r ON r.id = rt.release_id
+		LEFT JOIN artists ar ON ar.id = r.album_artist_id
+		WHERE rt.recording_id = $1 AND r.deleted_at IS NULL
+		ORDER BY r.year NULLS LAST, r.title_norm, rt.disc_no, rt.track_no`, id)
+	if err != nil {
+		return Recording{}, err
+	}
+	defer apRows.Close()
+	r.Appearances = []Appearance{}
+	for apRows.Next() {
+		var a Appearance
+		var artistID, artistName *string
+		if err := apRows.Scan(&a.ReleaseID, &a.Title, &a.Type, &a.Year,
+			&artistID, &artistName, &a.DiscNo, &a.TrackNo); err != nil {
+			return Recording{}, err
+		}
+		if artistID != nil && artistName != nil {
+			a.AlbumArtist = &ArtistRef{ID: *artistID, Name: *artistName}
+		}
+		r.Appearances = append(r.Appearances, a)
+	}
+	return r, apRows.Err()
+}
+
+// StreamKey devuelve la clave del archivo preferido de una grabación.
+func (s *Service) StreamKey(ctx context.Context, recordingID string) (string, error) {
+	var key string
+	err := s.pool.QueryRow(ctx, `
+		SELECT tf.storage_key
+		FROM release_tracks rt
+		JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+		JOIN track_files tf ON tf.id = rtf.track_file_id
+		WHERE rt.recording_id = $1
+		ORDER BY rtf.is_primary DESC, tf.ingested_at
+		LIMIT 1`, recordingID).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return key, err
+}
+
+// ArtKey devuelve la clave de la carátula de una edición.
+func (s *Service) ArtKey(ctx context.Context, releaseID string) (string, error) {
+	var key string
+	err := s.pool.QueryRow(ctx, `
+		SELECT tf.art_key
+		FROM release_tracks rt
+		JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+		JOIN track_files tf ON tf.id = rtf.track_file_id
+		WHERE rt.release_id = $1 AND tf.art_key IS NOT NULL
+		ORDER BY rtf.is_primary DESC, rt.disc_no NULLS FIRST, rt.track_no NULLS FIRST
+		LIMIT 1`, releaseID).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return key, err
+}
+
+// Search busca artistas, ediciones y grabaciones por texto.
+// escapeLike neutraliza los comodines de LIKE para buscar el texto literal.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+func (s *Service) Search(ctx context.Context, opts SearchOptions) (SearchResults, error) {
+	q := strings.TrimSpace(opts.Query)
+	key := normalize.Key(q)
+	if key == "" {
+		return SearchResults{}, ErrEmptyQuery
+	}
+	limit := clampLimit(opts.Limit)
+	if limit > 50 {
+		limit = 50
+	}
+	pattern := "%" + escapeLike(key) + "%"
+	prefix := escapeLike(key) + "%"
+
+	out := SearchResults{Query: q, Artists: []Artist{}, Releases: []Release{}, Recordings: []RecordingSummary{}}
+
+	if opts.Type == "" || opts.Type == "artists" {
+		rows, err := s.pool.Query(ctx, `
+			SELECT a.id, a.name, COALESCE(a.sort_name, ''),
+				(SELECT count(*) FROM releases r
+				 WHERE r.album_artist_id = a.id AND r.deleted_at IS NULL),
+				a.name_norm
+			FROM artists a
+			WHERE a.name_norm LIKE $1 ESCAPE '\'
+			ORDER BY (a.name_norm = $2) DESC, (a.name_norm LIKE $3 ESCAPE '\') DESC,
+				similarity(a.name_norm, $2) DESC, a.name_norm
+			LIMIT $4`, pattern, key, prefix, limit)
+		if err != nil {
+			return SearchResults{}, err
+		}
+		for rows.Next() {
+			var a Artist
+			if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.norm); err != nil {
+				rows.Close()
+				return SearchResults{}, err
+			}
+			out.Artists = append(out.Artists, a)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return SearchResults{}, err
+		}
+	}
+
+	if opts.Type == "" || opts.Type == "releases" {
+		list, err := s.searchReleases(ctx, pattern, key, prefix, limit)
+		if err != nil {
+			return SearchResults{}, err
+		}
+		out.Releases = list
+	}
+
+	if opts.Type == "" || opts.Type == "recordings" {
+		list, err := s.searchRecordings(ctx, pattern, key, prefix, limit)
+		if err != nil {
+			return SearchResults{}, err
+		}
+		out.Recordings = list
+	}
+	return out, nil
+}
+
+func (s *Service) searchReleases(ctx context.Context, pattern, key, prefix string, limit int) ([]Release, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
+			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			EXISTS (
+				SELECT 1 FROM release_tracks rt
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				JOIN track_files tf ON tf.id = rtf.track_file_id
+				WHERE rt.release_id = r.id AND tf.art_key IS NOT NULL
+			)
+		FROM releases r
+		LEFT JOIN artists ar ON ar.id = r.album_artist_id
+		WHERE r.deleted_at IS NULL
+		  AND (r.title_norm LIKE $1 ESCAPE '\' OR ar.name_norm LIKE $1 ESCAPE '\')
+		ORDER BY (r.title_norm = $2) DESC, (r.title_norm LIKE $3 ESCAPE '\') DESC,
+			similarity(r.title_norm, $2) DESC, r.title_norm
+		LIMIT $4`, pattern, key, prefix, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanReleases(rows)
+}
+
+func (s *Service) searchRecordings(ctx context.Context, pattern, key, prefix string, limit int) ([]RecordingSummary, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT rec.id, rec.title, rec.duration_ms,
+			COALESCE(array_agg(DISTINCT ar.name) FILTER (WHERE ar.name IS NOT NULL), '{}'),
+			EXISTS (
+				SELECT 1 FROM release_tracks rt
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				WHERE rt.recording_id = rec.id
+			)
+		FROM recordings rec
+		LEFT JOIN recording_artists ra ON ra.recording_id = rec.id AND ra.role = 'primary'
+		LEFT JOIN artists ar ON ar.id = ra.artist_id
+		WHERE rec.deleted_at IS NULL
+		  AND (rec.title_norm LIKE $1 ESCAPE '\' OR ar.name_norm LIKE $1 ESCAPE '\')
+		GROUP BY rec.id
+		ORDER BY (rec.title_norm = $2) DESC, (rec.title_norm LIKE $3 ESCAPE '\') DESC,
+			similarity(rec.title_norm, $2) DESC, rec.title_norm
+		LIMIT $4`, pattern, key, prefix, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := []RecordingSummary{}
+	for rows.Next() {
+		var r RecordingSummary
+		if err := rows.Scan(&r.ID, &r.Title, &r.DurationMS, &r.Artists, &r.HasFile); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/fredyaranmx/musicapp/internal/api"
 	"github.com/fredyaranmx/musicapp/internal/auth"
+	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/db"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
@@ -58,6 +59,7 @@ func main() {
 			Tokens:  tokens,
 			Storage: objects,
 			Ingest:  ingest.New(pool),
+			Catalog: catalog.New(pool),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

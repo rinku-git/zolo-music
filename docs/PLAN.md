@@ -462,6 +462,11 @@ GET    /v1/playback-positions
 PUT    /v1/playback-positions/{recordingId}
 ```
 
+Implementado en M2: `artists`, `releases`, `recordings`, `stream`, `download`,
+`releases/{id}/art` y `search`, con autenticación Bearer, paginación por cursor
+y errores RFC 9457. La búsqueda usa `title_norm`/`name_norm` + `pg_trgm`
+mientras el worker de normalización rellena `search_vector`.
+
 ### 9.2 Ingesta (CLI / admin)
 
 ```

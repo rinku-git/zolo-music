@@ -17,14 +17,14 @@ import (
 )
 
 type fakeServer struct {
-	t        *testing.T
-	srv      *httptest.Server
-	mu       sync.Mutex
-	logins   int
+	t         *testing.T
+	srv       *httptest.Server
+	mu        sync.Mutex
+	logins    int
 	refreshes int
-	checks   int
-	uploads  map[string][]byte
-	complete manifest.Track
+	checks    int
+	uploads   map[string][]byte
+	complete  manifest.Track
 }
 
 func newFakeServer(t *testing.T) *fakeServer {
