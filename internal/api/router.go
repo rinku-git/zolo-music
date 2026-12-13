@@ -17,10 +17,12 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/fredyaranmx/musicapp/internal/admin"
 	"github.com/fredyaranmx/musicapp/internal/auth"
 	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
+	"github.com/fredyaranmx/musicapp/internal/reconcile"
 	"github.com/fredyaranmx/musicapp/internal/storage"
 )
 
@@ -43,14 +45,16 @@ type ObjectStore interface {
 
 // Options agrupa las dependencias del servidor.
 type Options struct {
-	Config  config.Config
-	Logger  *slog.Logger
-	DB      Pinger
-	Auth    *auth.Service
-	Tokens  *auth.TokenManager
-	Storage ObjectStore
-	Ingest  *ingest.Service
-	Catalog *catalog.Service
+	Config    config.Config
+	Logger    *slog.Logger
+	DB        Pinger
+	Auth      *auth.Service
+	Tokens    *auth.TokenManager
+	Storage   ObjectStore
+	Ingest    *ingest.Service
+	Catalog   *catalog.Service
+	Admin     *admin.Service
+	Reconcile *reconcile.Service
 }
 
 type server struct {
@@ -100,6 +104,16 @@ func (s *server) routes() http.Handler {
 				r.Patch("/users/{id}", s.updateUser)
 				r.Get("/sessions", s.listSessions)
 				r.Delete("/sessions/{id}", s.revokeSession)
+
+				r.Get("/stats", s.adminStats)
+				r.Post("/reconcile", s.adminReconcile)
+				r.Get("/review-queue", s.adminReviewQueue)
+				r.Post("/review-queue/{id}/resolve", s.adminResolveReview)
+				r.Get("/recording-candidates", s.adminCandidates)
+				r.Post("/recording-candidates/{id}/resolve", s.adminResolveCandidate)
+				r.Post("/recordings/bulk-edit", s.adminBulkEditRecordings)
+				r.Post("/recordings/{id}/overrides", s.adminRecordingOverride)
+				r.Post("/releases/{id}/overrides", s.adminReleaseOverride)
 			})
 
 			r.Route("/ingest", func(r chi.Router) {

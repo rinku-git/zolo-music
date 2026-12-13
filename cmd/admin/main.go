@@ -7,6 +7,7 @@
 //	admin reset-totp --username ana
 //	admin disable-user --username ana
 //	admin enable-user --username ana
+//	admin reconcile
 package main
 
 import (
@@ -22,6 +23,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/auth"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/db"
+	"github.com/fredyaranmx/musicapp/internal/reconcile"
 )
 
 func main() {
@@ -29,7 +31,7 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
 	cfg := config.Load()
@@ -50,6 +52,8 @@ func main() {
 		runResetTOTP(ctx, cfg, os.Args[2:])
 	case "disable-user", "enable-user":
 		runSetDisabled(ctx, cfg, os.Args[1], os.Args[2:])
+	case "reconcile":
+		runReconcile(ctx, cfg)
 	default:
 		usage()
 		os.Exit(2)
@@ -64,7 +68,8 @@ func usage() {
   admin reset-password --username <nombre>
   admin reset-totp --username <nombre>
   admin disable-user --username <nombre>
-  admin enable-user --username <nombre>`)
+  admin enable-user --username <nombre>
+  admin reconcile`)
 }
 
 func runMigrate(ctx context.Context, cfg config.Config, args []string) {
@@ -210,6 +215,25 @@ func runSetDisabled(ctx context.Context, cfg config.Config, command string, args
 		state = "desactivado"
 	}
 	fmt.Printf("usuario %s: %s\n", result.User.Username, state)
+}
+
+func runReconcile(ctx context.Context, cfg config.Config) {
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		fatal(err)
+	}
+	defer pool.Close()
+
+	summary, err := reconcile.New(pool).Run(ctx)
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Printf("reconciliación completada\n")
+	fmt.Printf("  vectores de búsqueda: %d\n", summary.SearchVectors)
+	fmt.Printf("  tipos de edición:     %d\n", summary.ReleaseTypes)
+	fmt.Printf("  avisos de revisión:   %d\n", summary.ReviewItems)
+	fmt.Printf("  candidatos:           %d\n", summary.Candidates)
+	fmt.Printf("  duración:             %s\n", summary.Duration)
 }
 
 func adminService(ctx context.Context, cfg config.Config) (*pgxpool.Pool, *db.AuthStore, *auth.Service) {

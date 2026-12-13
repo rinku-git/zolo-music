@@ -11,12 +11,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fredyaranmx/musicapp/internal/admin"
 	"github.com/fredyaranmx/musicapp/internal/api"
 	"github.com/fredyaranmx/musicapp/internal/auth"
 	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/db"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
+	"github.com/fredyaranmx/musicapp/internal/reconcile"
 	"github.com/fredyaranmx/musicapp/internal/storage"
 )
 
@@ -52,14 +54,16 @@ func main() {
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: api.New(api.Options{
-			Config:  cfg,
-			Logger:  log,
-			DB:      pool,
-			Auth:    authService,
-			Tokens:  tokens,
-			Storage: objects,
-			Ingest:  ingest.New(pool),
-			Catalog: catalog.New(pool),
+			Config:    cfg,
+			Logger:    log,
+			DB:        pool,
+			Auth:      authService,
+			Tokens:    tokens,
+			Storage:   objects,
+			Ingest:    ingest.New(pool),
+			Catalog:   catalog.New(pool),
+			Admin:     admin.New(pool),
+			Reconcile: reconcile.New(pool),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

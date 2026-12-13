@@ -17,7 +17,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 |---|---|
 | M0 — auditoría de metadatos | ✅ |
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
-| M2 — sync + normalización + admin | ⏳ sync y catálogo listos; normalización y admin en curso |
+| M2 — sync + normalización + admin | ⏳ sync, catálogo, reconciliación y API admin listos; UI React pendiente |
 | M3 — Android MVP | ⏳ pendiente |
 | M4 — offline + pulido | ⏳ pendiente |
 
@@ -84,8 +84,14 @@ Otros comandos útiles:
 go run ./cmd/admin list-users
 go run ./cmd/admin reset-password --username admin
 go run ./cmd/admin disable-user --username alguien
+go run ./cmd/admin reconcile
 go run ./cmd/worker
 ```
+
+`admin reconcile` ejecuta una pasada idempotente sobre todo el catálogo:
+rellena el vector de búsqueda, ajusta `release_type`, envía avisos a la cola de
+revisión y crea candidatos de grabaciones parecidas. El worker hace lo mismo al
+arrancar y cada `MUSICAPP_RECONCILE_INTERVAL_MINUTES` (60 por defecto).
 
 ### API
 
@@ -103,6 +109,15 @@ POST   /v1/admin/users          (admin)
 PATCH  /v1/admin/users/{id}     (admin)
 GET    /v1/admin/sessions       (admin)
 DELETE /v1/admin/sessions/{id}  (admin)
+GET    /v1/admin/stats          (admin)
+POST   /v1/admin/reconcile      (admin)
+GET    /v1/admin/review-queue?status=&after=&limit=  (admin)
+POST   /v1/admin/review-queue/{id}/resolve           (admin)
+GET    /v1/admin/recording-candidates?status=&after=&limit= (admin)
+POST   /v1/admin/recording-candidates/{id}/resolve  (admin)
+POST   /v1/admin/recordings/bulk-edit                (admin)
+POST   /v1/admin/recordings/{id}/overrides           (admin)
+POST   /v1/admin/releases/{id}/overrides             (admin)
 
 POST   /v1/ingest/check         (admin)
 POST   /v1/ingest/presign       (admin)

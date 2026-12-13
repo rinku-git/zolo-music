@@ -485,17 +485,25 @@ PATCH  /v1/admin/users/{id}
 GET    /v1/admin/sessions
 DELETE /v1/admin/sessions/{id}
 
-GET    /v1/admin/review-queue
+GET    /v1/admin/review-queue?status=&after=&limit=
+POST   /v1/admin/review-queue/{id}/resolve
 POST   /v1/admin/recordings/{id}/overrides
 POST   /v1/admin/releases/{id}/overrides
 POST   /v1/admin/artists/merge
 POST   /v1/admin/releases/merge
 GET    /v1/admin/recording-candidates?status=pending
 POST   /v1/admin/recording-candidates/{id}/resolve
-POST   /v1/admin/recordings/bulk-edit   # job asíncrono
+POST   /v1/admin/recordings/bulk-edit   # síncrono, máx. 5000
+POST   /v1/admin/reconcile
 GET    /v1/admin/batches
 GET    /v1/admin/stats
 ```
+
+Implementado en M2: `stats`, `reconcile`, la cola de revisión, candidatos con
+fusión de grabaciones, overrides de grabación/edición y edición masiva de
+compositor/género. `bulk-edit` es síncrono y está acotado a 5000 grabaciones;
+cuando el catálogo crezca se moverá a un job. Los merges de artistas y
+ediciones, `batches` y la UI React quedan para el siguiente corte.
 
 ### 9.4 Convenciones
 

@@ -19,11 +19,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pquerna/otp/totp"
 
+	"github.com/fredyaranmx/musicapp/internal/admin"
 	"github.com/fredyaranmx/musicapp/internal/api"
 	"github.com/fredyaranmx/musicapp/internal/auth"
 	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
+	"github.com/fredyaranmx/musicapp/internal/reconcile"
 	"github.com/fredyaranmx/musicapp/internal/storage"
 	"github.com/fredyaranmx/musicapp/pkg/manifest"
 )
@@ -46,6 +48,8 @@ func testHandler(p *pgxpool.Pool, service *auth.Service, tokens *auth.TokenManag
 	}
 	if p != nil {
 		opts.Catalog = catalog.New(p)
+		opts.Admin = admin.New(p)
+		opts.Reconcile = reconcile.New(p)
 	}
 	return api.New(opts)
 }
