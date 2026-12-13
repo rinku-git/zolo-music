@@ -1,0 +1,43 @@
+# Binarios y artefactos de Go
+/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Entorno local
+.env
+.env.local
+*.local.env
+
+# Reportes generados
+report.json
+report.html
+informe.json
+informe.html
+muestra.html
+
+# Estado local del CLI
+*.db
+*.db-journal
+*.sqlite
+
+# Panel admin
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+
+# IDE / SO
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

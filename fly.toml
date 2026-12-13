@@ -1,0 +1,51 @@
+# Fly.io — plantilla inicial
+# Ajustar `app` y región antes de desplegar.
+#
+# Secretos necesarios (fly secrets set ...):
+#   MUSICAPP_DATABASE_URL
+#   MUSICAPP_B2_ENDPOINT / MUSICAPP_B2_BUCKET / MUSICAPP_B2_KEY_ID / MUSICAPP_B2_APP_KEY
+#   MUSICAPP_JWT_SECRET
+#   MUSICAPP_PUBLIC_BASE_URL
+#
+# Las migraciones corren antes de cada deploy. Si fallan, el deploy se aborta.
+
+app = "musicapp"
+primary_region = "qro"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  release_command = "/app/admin migrate up"
+
+[processes]
+  api = "/app/api"
+  worker = "/app/worker"
+
+[env]
+  MUSICAPP_ENV = "production"
+  MUSICAPP_HTTP_ADDR = ":8080"
+
+[[services]]
+  internal_port = 8080
+  protocol = "tcp"
+  processes = ["api"]
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+
+  [[services.ports]]
+    port = 443
+    handlers = ["tls", "http"]
+
+  [[services.http_checks]]
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "5s"
+    method = "get"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

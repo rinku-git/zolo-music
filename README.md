@@ -1,0 +1,238 @@
+# MusicApp
+
+App de streaming de música **personal**: música pura, sin algoritmos invasivos, sin podcasts.
+
+- **Backend**: Go + PostgreSQL
+- **Panel admin**: React
+- **Cliente**: Android (Kotlin + Media3)
+- **Almacenamiento**: Backblaze B2 detrás de Cloudflare
+
+El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
+
+---
+
+## Estado
+
+| Hito | Estado |
+|---|---|
+| M0 — auditoría de metadatos | ✅ |
+| M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local contra PostgreSQL 17 y B2 reales |
+| M2 — sync + normalización + admin | ⏳ siguiente |
+| M3 — Android MVP | ⏳ pendiente |
+| M4 — offline + pulido | ⏳ pendiente |
+
+### M1 disponible
+
+- Migraciones embebidas con goose y comando `admin migrate`.
+- PostgreSQL con `pgxpool`.
+- Auth: Argon2id, JWT 15 min, refresh rotativo con hash en DB, TOTP obligatorio para admin, revocación por dispositivo.
+- API: login/refresh/logout/me, administración de usuarios y sesiones.
+- Ingesta: `check` por SHA-256, presign simple/multipart a B2 y `complete` que registra el catálogo (`releases`, `recordings`, `release_tracks`, `track_files`).
+- Readiness que comprueba Postgres y B2.
+
+---
+
+## Requisitos
+
+- Go 1.26+
+- Docker (para Postgres + MinIO local)
+- Node 20+ (panel admin, más adelante)
+- Android Studio (cliente, más adelante)
+
+---
+
+## Quickstart M1
+
+Levanta Postgres y MinIO:
+
+```bash
+docker compose up -d
+```
+
+Copia el entorno y ajusta si hace falta:
+
+```bash
+cp .env.example .env
+```
+
+Aplica migraciones y crea el primer admin:
+
+```bash
+go run ./cmd/admin migrate up
+go run ./cmd/admin create-user --username admin --role admin
+```
+
+El comando imprime una contraseña temporal y el secreto/URL TOTP. Escanea la URL en tu app de autenticación: el admin no puede iniciar sesión sin TOTP.
+
+Arranca la API:
+
+```bash
+go run ./cmd/api
+```
+
+Prueba el login:
+
+```bash
+curl -X POST http://localhost:8080/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"...","totp_code":"123456","device_name":"CLI"}'
+```
+
+Otros comandos útiles:
+
+```bash
+go run ./cmd/admin list-users
+go run ./cmd/admin reset-password --username admin
+go run ./cmd/admin disable-user --username alguien
+go run ./cmd/worker
+```
+
+### API M1
+
+```
+GET    /healthz
+GET    /readyz
+
+POST   /v1/auth/login
+POST   /v1/auth/refresh
+POST   /v1/auth/logout          (Bearer)
+GET    /v1/me                   (Bearer)
+
+GET    /v1/admin/users          (admin)
+POST   /v1/admin/users          (admin)
+PATCH  /v1/admin/users/{id}     (admin)
+GET    /v1/admin/sessions       (admin)
+DELETE /v1/admin/sessions/{id}  (admin)
+
+POST   /v1/ingest/check         (admin)
+POST   /v1/ingest/presign       (admin)
+POST   /v1/ingest/complete      (admin)
+```
+
+---
+
+## Despliegue en Render (staging)
+
+El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y migraciones en el primer deploy.
+
+1. Sube el repositorio a GitHub.
+2. En Render: **New → Blueprint**, elige el repo y aplica `render.yaml`.
+3. Render pedirá los secretos `MUSICAPP_B2_KEY_ID` y `MUSICAPP_B2_APP_KEY`.
+4. El primer deploy ejecuta `admin migrate up` con `initialDeployHook`.
+5. Crea el admin desde tu máquina usando la **External Database URL** de Render:
+   ```powershell
+   $env:MUSICAPP_DATABASE_URL = "postgres://...external..."
+   go run ./cmd/admin create-user --username fredyaranmx --role admin
+   ```
+   La URL externa está en el dashboard de la base, en *Connect*. El `.env` local se ignora para esa variable porque ya viene definida en el entorno.
+6. Verifica:
+   ```bash
+   curl https://musicapp-api.onrender.com/healthz
+   curl https://musicapp-api.onrender.com/readyz
+   ```
+
+Notas del plan free:
+
+- El servicio duerme tras 15 minutos sin tráfico; la primera petición tarda ~1 minuto en despertarlo.
+- El Postgres free expira a los 30 días y no tiene backups. Para algo permanente, súbelo a `0.5c-1g`.
+- No hay shell ni `preDeployCommand`: para migraciones posteriores, ejecuta `admin migrate up` desde local apuntando a la URL externa antes de desplegar.
+- `MUSICAPP_PUBLIC_BASE_URL` debe ser la URL pública real; si Render asigna otra, actualízala en el dashboard.
+- Para producción usa un bucket B2 distinto de `musicapp-dev`.
+
+---
+
+## M0 — auditoría de metadatos
+
+Generar fixtures sintéticos:
+
+```bash
+go run ./cmd/fixtures
+```
+
+Auditar una carpeta de MP3 y generar el informe:
+
+```bash
+go run ./cmd/sync scan --root testdata/mp3 --out informe.html --json informe.json
+```
+
+Abrir `informe.html` en el navegador.
+
+Auditar tu propia biblioteca:
+
+```bash
+go run ./cmd/sync scan --root "D:\Musica" --hash=false
+```
+
+> `--hash=true` (por defecto) calcula SHA-256 para detectar duplicados exactos.
+> Desactívalo en una primera pasada si la biblioteca es muy grande.
+
+---
+
+## Tests
+
+```bash
+go test ./...
+```
+
+Los tests unitarios no necesitan Postgres ni B2.
+
+### Integración (PostgreSQL real)
+
+Crea una base aparte para no mezclar datos:
+
+```sql
+CREATE DATABASE musicapp_test OWNER musicapp;
+```
+
+Y ejecuta:
+
+```bash
+export MUSICAPP_TEST_DATABASE_URL="postgres://musicapp:...@localhost:5432/musicapp_test?sslmode=disable"
+go test -tags=integration ./internal/integration -v
+```
+
+Cubre migraciones, login/refresh/logout contra Postgres, TOTP de admin e ingesta con dedupe por SHA-256. Si defines también `MUSICAPP_TEST_B2_BUCKET`, `MUSICAPP_TEST_B2_KEY_ID`, `MUSICAPP_TEST_B2_APP_KEY`, `MUSICAPP_TEST_B2_REGION` y `MUSICAPP_TEST_B2_ENDPOINT`, incluye una subida/descarga real a B2 con limpieza del objeto.
+
+Sin `MUSICAPP_TEST_DATABASE_URL` esos tests se saltan, así que `go test ./...` sigue funcionando en cualquier máquina.
+
+---
+
+## Estructura
+
+```
+cmd/
+  api/        servidor HTTP
+  admin/      migraciones y operación de usuarios
+  worker/     proceso de jobs (River llega en M2)
+  sync/       CLI de auditoría/sincronización
+  fixtures/   generador de MP3 de prueba
+internal/
+  api/        router, middleware y handlers
+  art/        detección de imágenes
+  audit/      motor del informe de metadatos
+  auth/       Argon2id, JWT, refresh, TOTP, servicio de usuarios
+  config/     configuración por entorno (+ .env en desarrollo)
+  db/         pool pgx, migraciones y repositorios
+  id3/        parser ID3v1 + ID3v2.2/2.3/2.4
+  ingest/     registro de archivos en el catálogo
+  migrations/ SQL embebido
+  storage/    B2/MinIO: presign, multipart, claves
+  testutil/   constructores de fixtures
+pkg/
+  manifest/   tipos compartidos CLI <-> API
+  normalize/  reglas de normalización
+testdata/mp3/ fixtures generados
+docs/PLAN.md  diseño completo
+```
+
+---
+
+## Desarrollo local de infraestructura
+
+```bash
+docker compose up -d
+```
+
+- PostgreSQL: `localhost:5432`
+- MinIO (emula B2/S3): `localhost:9000` (consola en `:9001`)
+- Bucket `musicapp` creado automáticamente por `minio-init`

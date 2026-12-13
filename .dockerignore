@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.env.*
+*.md
+docs
+web/node_modules
+web/dist
+android
+testdata
+informe.json
+informe.html
+report.json
+report.html
+*_test.go

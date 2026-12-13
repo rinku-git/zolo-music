@@ -1,0 +1,90 @@
+// Comando api: servidor HTTP de MusicApp.
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/fredyaranmx/musicapp/internal/api"
+	"github.com/fredyaranmx/musicapp/internal/auth"
+	"github.com/fredyaranmx/musicapp/internal/config"
+	"github.com/fredyaranmx/musicapp/internal/db"
+	"github.com/fredyaranmx/musicapp/internal/ingest"
+	"github.com/fredyaranmx/musicapp/internal/storage"
+)
+
+func main() {
+	cfg := config.Load()
+	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	if err := cfg.Validate(); err != nil {
+		log.Error("configuración inválida", "error", err)
+		os.Exit(1)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Error("no se pudo abrir postgres", "error", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	objects, err := storage.New(ctx, cfg)
+	if err != nil {
+		log.Error("no se pudo crear el cliente de B2", "error", err)
+		os.Exit(1)
+	}
+
+	store := db.NewAuthStore(pool)
+	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTTL)
+	authService := auth.NewService(store, tokens, cfg.RefreshTTL)
+
+	srv := &http.Server{
+		Addr: cfg.HTTPAddr,
+		Handler: api.New(api.Options{
+			Config:  cfg,
+			Logger:  log,
+			DB:      pool,
+			Auth:    authService,
+			Tokens:  tokens,
+			Storage: objects,
+			Ingest:  ingest.New(pool),
+		}),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("api iniciada", "addr", cfg.HTTPAddr, "env", cfg.Env)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+		log.Info("apagando api")
+	case err := <-errCh:
+		log.Error("fallo del servidor", "error", err)
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Error("apagado forzado", "error", err)
+		os.Exit(1)
+	}
+	log.Info("api detenida")
+}
