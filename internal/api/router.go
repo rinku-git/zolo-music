@@ -26,6 +26,9 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/storage"
 )
 
+// appVersion identifica el build desplegado en /readyz y /v1/ping.
+const appVersion = "0.3.0-m2"
+
 // Pinger es lo mínimo que necesita readiness de la base de datos.
 type Pinger interface {
 	Ping(ctx context.Context) error
@@ -179,14 +182,14 @@ func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "ready", "env": s.opts.Config.Env, "version": "0.2.0-m2", "checks": checks,
+		"status": "ready", "env": s.opts.Config.Env, "version": appVersion, "checks": checks,
 	})
 }
 
 func (s *server) ping(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "pong",
-		"version": "0.2.0-m2",
+		"version": appVersion,
 	})
 }
 
