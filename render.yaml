@@ -28,7 +28,7 @@ services:
       - key: MUSICAPP_ENV
         value: production
       - key: MUSICAPP_PUBLIC_BASE_URL
-        value: https://musicapp-api.onrender.com
+        value: https://musicapp-api-jf2c.onrender.com
       - key: MUSICAPP_DATABASE_URL
         fromDatabase:
           name: musicapp-db
