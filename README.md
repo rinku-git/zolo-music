@@ -16,7 +16,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 | Hito | Estado |
 |---|---|
 | M0 — auditoría de metadatos | ✅ |
-| M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local contra PostgreSQL 17 y B2 reales |
+| M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
 | M2 — sync + normalización + admin | ⏳ siguiente |
 | M3 — Android MVP | ⏳ pendiente |
 | M4 — offline + pulido | ⏳ pendiente |
@@ -113,32 +113,37 @@ POST   /v1/ingest/complete      (admin)
 
 ## Despliegue en Render (staging)
 
-El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y migraciones en el primer deploy.
+Staging actual: **https://musicapp-api-jf2c.onrender.com**
+
+El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y health check `/readyz`.
 
 1. Sube el repositorio a GitHub.
 2. En Render: **New → Blueprint**, elige el repo y aplica `render.yaml`.
-3. Render pedirá los secretos `MUSICAPP_B2_KEY_ID` y `MUSICAPP_B2_APP_KEY`.
-4. El primer deploy ejecuta `admin migrate up` con `initialDeployHook`.
-5. Crea el admin desde tu máquina usando la **External Database URL** de Render:
+3. Revisa en **Environment** que `MUSICAPP_B2_KEY_ID` y `MUSICAPP_B2_APP_KEY` tengan valor. El prompt de `sync: false` puede dejarlas vacías; si la API arranca con "claves obligatorias en producción", edítalas y guarda.
+4. Aplica las migraciones desde tu máquina con la **External Database URL** (Render → base de datos → *Connect*):
    ```powershell
    $env:MUSICAPP_DATABASE_URL = "postgresql://...@....oregon-postgres.render.com/musicapp?sslmode=require"
+   go run ./cmd/admin migrate up
    go run ./cmd/admin create-user --username fredyaranmx --role admin
    ```
-   La URL externa está en el dashboard de la base, en *Connect*. Render rechaza `sslmode=disable`, así que añade `?sslmode=require` si la URL no lo trae. El `.env` local se ignora para esa variable porque ya viene definida en el entorno.
-6. Verifica:
+   Render rechaza `sslmode=disable`; añade `?sslmode=require` si la URL no lo trae. El `.env` local no pisa esa variable porque ya viene definida en el entorno.
+   El `initialDeployHook` no es fiable en free (puede correr antes de que existan los secretos), así que las migraciones se lanzan manualmente.
+5. Verifica:
    ```bash
-   curl https://musicapp-api.onrender.com/healthz
-   curl https://musicapp-api.onrender.com/readyz
+   curl https://musicapp-api-jf2c.onrender.com/healthz
+   curl https://musicapp-api-jf2c.onrender.com/readyz
    ```
 
 Render usa `/readyz` como health check del deploy, así que un deploy solo queda live si Postgres y B2 responden.
+
+Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente).
 
 Notas del plan free:
 
 - El servicio duerme tras 15 minutos sin tráfico; la primera petición tarda ~1 minuto en despertarlo.
 - El Postgres free tiene 1 GB, expira a los 30 días y no tiene backups. Para algo permanente, súbelo a un plan de pago (por ejemplo `0.5c-1g`) antes de que expire.
-- No hay shell ni `preDeployCommand`: `initialDeployHook` ejecuta las migraciones solo tras el primer deploy. Para migraciones posteriores, ejecuta `admin migrate up` desde local apuntando a la URL externa y luego redespliega.
-- `MUSICAPP_PUBLIC_BASE_URL` debe ser la URL pública real; si Render asigna otra, actualízala en el dashboard.
+- No hay shell ni `preDeployCommand`. Para migraciones posteriores, ejecuta `admin migrate up` desde local apuntando a la URL externa y luego redespliega.
+- `MUSICAPP_PUBLIC_BASE_URL` debe ser la URL pública real; si Render asigna otra, actualízala en el dashboard y en `render.yaml`.
 - Para producción usa un bucket B2 distinto de `musicapp-dev`.
 
 ---
