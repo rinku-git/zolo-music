@@ -284,6 +284,25 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 		t.Errorf("Location = %q", loc)
 	}
 
+	// Playback: URL firmada en JSON, sin redirección, para el cliente Roku.
+	rr = doJSON(t, h, http.MethodGet, "/v1/recordings/"+res1.RecordingID+"/playback", login.AccessToken, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("playback = %d: %s", rr.Code, rr.Body.String())
+	}
+	var ticket struct {
+		URL       string    `json:"url"`
+		ExpiresAt time.Time `json:"expires_at"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &ticket); err != nil {
+		t.Fatalf("playback json: %v", err)
+	}
+	if !strings.Contains(ticket.URL, "audio/"+sha1) {
+		t.Errorf("playback url = %q", ticket.URL)
+	}
+	if !ticket.ExpiresAt.After(time.Now().Add(30 * time.Minute)) {
+		t.Errorf("playback expira demasiado pronto: %v", ticket.ExpiresAt)
+	}
+
 	// Grabación inexistente y cursor roto.
 	rr = doJSON(t, h, http.MethodGet, "/v1/recordings/00000000-0000-0000-0000-000000000000", login.AccessToken, nil)
 	if rr.Code != http.StatusNotFound {

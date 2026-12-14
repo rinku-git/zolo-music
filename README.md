@@ -175,6 +175,7 @@ GET    /v1/releases/{id}                       (Bearer)
 GET    /v1/releases/{id}/art    → 302 a B2     (Bearer)
 GET    /v1/recordings/{id}                     (Bearer)
 GET    /v1/recordings/{id}/stream   → 302      (Bearer)
+GET    /v1/recordings/{id}/playback → JSON url (Bearer)
 GET    /v1/recordings/{id}/download → 302      (Bearer)
 GET    /v1/search?q=&type=&limit=              (Bearer)
 

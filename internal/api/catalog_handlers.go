@@ -14,9 +14,17 @@ import (
 
 const (
 	presignStreamTTL   = 15 * time.Minute
+	presignPlaybackTTL = 60 * time.Minute
 	presignDownloadTTL = 60 * time.Minute
 	presignArtTTL      = 60 * time.Minute
 )
+
+// playbackTicket es una URL firmada para que clientes sin cabeceras HTTP
+// (por ejemplo el nodo Audio de Roku) reproduzcan un MP3 directo desde B2.
+type playbackTicket struct {
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
 
 var releaseTypes = map[string]bool{
 	"album": true, "single": true, "ep": true, "compilation": true,
@@ -138,6 +146,32 @@ func (s *server) streamRecording(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) downloadRecording(w http.ResponseWriter, r *http.Request) {
 	s.redirectRecording(w, r, presignDownloadTTL)
+}
+
+// recordingPlayback devuelve la URL firmada en JSON, sin redirección, para
+// reproductores que no pueden mandar Authorization al CDN (Roku, TV, etc.).
+func (s *server) recordingPlayback(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	if s.opts.Storage == nil {
+		writeProblem(w, http.StatusServiceUnavailable, "storage_unavailable", "almacenamiento no configurado")
+		return
+	}
+	key, err := s.opts.Catalog.StreamKey(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.writeCatalogError(w, "buscar archivo de audio", err)
+		return
+	}
+	url, err := s.opts.Storage.PresignGet(r.Context(), key, presignPlaybackTTL)
+	if err != nil {
+		s.storageError(w, "presign playback", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, playbackTicket{
+		URL:       url,
+		ExpiresAt: time.Now().UTC().Add(presignPlaybackTTL).Truncate(time.Second),
+	})
 }
 
 func (s *server) redirectRecording(w http.ResponseWriter, r *http.Request, ttl time.Duration) {

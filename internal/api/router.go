@@ -27,7 +27,7 @@ import (
 )
 
 // appVersion identifica el build desplegado en /readyz y /v1/ping.
-const appVersion = "0.5.1-m2"
+const appVersion = "0.5.2-m2"
 
 // Pinger es lo mínimo que necesita readiness de la base de datos.
 type Pinger interface {
@@ -143,6 +143,7 @@ func (s *server) routes() http.Handler {
 			r.Get("/releases/{id}/art", s.getReleaseArt)
 			r.Get("/recordings/{id}", s.getRecording)
 			r.Get("/recordings/{id}/stream", s.streamRecording)
+			r.Get("/recordings/{id}/playback", s.recordingPlayback)
 			r.Get("/recordings/{id}/download", s.downloadRecording)
 			r.Get("/search", s.searchCatalog)
 		})

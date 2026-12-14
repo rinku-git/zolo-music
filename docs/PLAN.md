@@ -444,6 +444,7 @@ GET    /v1/releases?after=&limit=&type=album|single|ep|compilation
 GET    /v1/releases/{id}                 # con sus release_tracks
 GET    /v1/recordings/{id}               # grabación + "aparece en" (ediciones)
 GET    /v1/recordings/{id}/stream        # → 302 a URL firmada (TTL 15 min)
+GET    /v1/recordings/{id}/playback      # → JSON {url} firmada (TTL 60 min)
 GET    /v1/recordings/{id}/download      # → 302 a URL firmada (TTL 60 min)
 GET    /v1/search?q=&type=
 
