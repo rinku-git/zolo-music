@@ -17,8 +17,7 @@ import (
 	"time"
 
 	"github.com/fredyaranmx/musicapp/internal/apiclient"
-	"github.com/fredyaranmx/musicapp/internal/art"
-	"github.com/fredyaranmx/musicapp/internal/id3"
+	"github.com/fredyaranmx/musicapp/internal/media"
 	"github.com/fredyaranmx/musicapp/internal/syncstate"
 	"github.com/fredyaranmx/musicapp/pkg/manifest"
 )
@@ -77,13 +76,7 @@ type Summary struct {
 }
 
 // Analysis es el resultado de leer un MP3 una sola vez.
-type Analysis struct {
-	Track   manifest.Track
-	Audio   []byte
-	Art     []byte
-	ArtExt  string
-	ArtMIME string
-}
+type Analysis = media.Analysis
 
 // Discover devuelve los MP3 de root, ordenados y sin directorios ocultos.
 func Discover(root string) ([]string, error) {
@@ -128,103 +121,7 @@ func Analyze(path string) (Analysis, error) {
 	if err != nil {
 		return Analysis{}, err
 	}
-	res := id3.Parse(path, data)
-	tag := res.MergedTag()
-
-	tags := manifest.Tags{Version: res.VersionLabel()}
-	if tag != nil {
-		artist := tag.Artist
-		if strings.TrimSpace(artist) == "" {
-			artist = tag.AlbumArtist
-		}
-		tags.Title = tag.Title
-		tags.Artist = artist
-		tags.AlbumArtist = tag.AlbumArtist
-		tags.Album = tag.Album
-		tags.Date = tag.Date
-		tags.Genre = tag.Genre
-		tags.Composer = tag.Composer
-		tags.Label = tag.Label
-		tags.Track = tag.Track
-		tags.Disc = tag.Disc
-		tags.Comment = tag.Comment
-		tags.TXXX = tag.TXXX
-		tags.Problems = res.Problems
-		for _, p := range tag.Pictures {
-			tags.Pictures = append(tags.Pictures, manifest.Picture{
-				MIME:        p.MIME,
-				Type:        p.Type,
-				Description: p.Description,
-				Size:        len(p.Data),
-			})
-		}
-	} else {
-		tags.Problems = res.Problems
-	}
-
-	if strings.TrimSpace(tags.Title) == "" {
-		return Analysis{}, errors.New("la etiqueta no tiene título")
-	}
-	if strings.TrimSpace(tags.Artist) == "" {
-		return Analysis{}, errors.New("la etiqueta no tiene artista")
-	}
-
-	sum := sha256.Sum256(data)
-	track := manifest.Track{
-		SHA256: hex.EncodeToString(sum[:]),
-		Path:   path,
-		Size:   int64(len(data)),
-		Tech: manifest.Tech{
-			DurationSec: res.Audio.DurationSec,
-			Bitrate:     res.Audio.Bitrate,
-			SampleRate:  res.Audio.SampleRate,
-			Channels:    res.Audio.Channels,
-			VBR:         res.Audio.VBR,
-		},
-		Tags: tags,
-	}
-
-	var artData []byte
-	var artExt, artMIME string
-	if tag != nil {
-		artData, artExt, artMIME = pickArt(tag.Pictures)
-	}
-	return Analysis{Track: track, Audio: data, Art: artData, ArtExt: artExt, ArtMIME: artMIME}, nil
-}
-
-// pickArt elige la carátula frontal de mayor tamaño, ignorando imágenes
-// diminutas, gigantes o con formato no soportado.
-func pickArt(pics []id3.Picture) (data []byte, ext, mime string) {
-	best := -1
-	for _, p := range pics {
-		if len(p.Data) < 512 || len(p.Data) > 10<<20 {
-			continue
-		}
-		info := art.Detect(p.Data)
-		var e, m string
-		switch info.Format {
-		case "jpeg":
-			e, m = ".jpg", "image/jpeg"
-		case "png":
-			e, m = ".png", "image/png"
-		case "webp":
-			e, m = ".webp", "image/webp"
-		default:
-			continue
-		}
-		if info.Width < 300 || info.Height < 300 {
-			continue
-		}
-		score := len(p.Data)
-		if p.Type == 3 { // front cover
-			score += 1 << 30
-		}
-		if score > best {
-			best = score
-			data, ext, mime = p.Data, e, m
-		}
-	}
-	return data, ext, mime
+	return media.Analyze(path, data)
 }
 
 // Run ejecuta la sincronización.

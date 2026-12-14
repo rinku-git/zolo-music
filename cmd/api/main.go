@@ -65,7 +65,7 @@ func main() {
 			Catalog:   catalog.New(pool),
 			Admin:     admin.New(pool),
 			Reconcile: reconcile.New(pool),
-			WebUI:     webui.New(),
+			WebUI:     webui.New(cfg.B2Endpoint),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

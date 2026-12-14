@@ -5,6 +5,7 @@ import { logout, useSession } from './api'
 import { Button } from './ui'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import Upload from './pages/Upload'
 import ReviewQueue from './pages/ReviewQueue'
 import Candidates from './pages/Candidates'
 import Recordings from './pages/Recordings'
@@ -25,6 +26,7 @@ const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 const navItems = [
   { to: '/', label: 'Resumen', end: true },
+  { to: '/upload', label: 'Subir música' },
   { to: '/review', label: 'Cola de revisión' },
   { to: '/candidates', label: 'Duplicados' },
   { to: '/recordings', label: 'Edición masiva' },
@@ -109,6 +111,14 @@ export default function App() {
             element={
               <Protected>
                 <Dashboard />
+              </Protected>
+            }
+          />
+          <Route
+            path="/upload"
+            element={
+              <Protected>
+                <Upload />
               </Protected>
             }
           />

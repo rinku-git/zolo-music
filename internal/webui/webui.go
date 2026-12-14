@@ -10,6 +10,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 )
@@ -19,18 +20,35 @@ var content embed.FS
 
 // Handler responde el panel en /admin.
 type Handler struct {
-	files  fs.FS
-	static http.Handler
+	files    fs.FS
+	static   http.Handler
+	connects string
 }
 
-// New construye el handler del panel.
-func New() *Handler {
+// New construye el handler del panel. connectOrigins autoriza orígenes
+// adicionales en connect-src; se usa para la subida directa a B2.
+func New(connectOrigins ...string) *Handler {
 	sub, err := fs.Sub(content, "dist")
 	if err != nil {
 		// Solo puede fallar si el embed está mal formado, y eso rompe en tests.
 		panic(err)
 	}
-	return &Handler{files: sub, static: http.FileServer(http.FS(sub))}
+	connects := "connect-src 'self'"
+	for _, raw := range connectOrigins {
+		if origin := originOf(raw); origin != "" {
+			connects += " " + origin
+		}
+	}
+	return &Handler{files: sub, static: http.FileServer(http.FS(sub)), connects: connects}
+}
+
+// originOf normaliza una URL a scheme://host; devuelve "" si no es válida.
+func originOf(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +63,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("Content-Security-Policy",
-		"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src https: blob:; connect-src 'self'")
+		"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src https: blob:; "+h.connects)
 
 	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 	if name == "" {

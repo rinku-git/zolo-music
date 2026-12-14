@@ -51,6 +51,9 @@ func (s *Service) Check(ctx context.Context, hashes []string) (existing, missing
 	if len(hashes) == 0 {
 		return nil, nil, nil
 	}
+	// Se devuelven arreglos vacíos, no null, para que el panel pueda iterarlos.
+	existing = make([]string, 0, len(hashes))
+	missing = make([]string, 0, len(hashes))
 	rows, err := s.pool.Query(ctx,
 		`SELECT sha256 FROM track_files WHERE sha256 = ANY($1)`, hashes)
 	if err != nil {

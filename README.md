@@ -17,7 +17,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 |---|---|
 | M0 — auditoría de metadatos | ✅ |
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
-| M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin y panel React |
+| M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin, panel React y subida a B2 |
 | M3 — Android MVP | ⏳ pendiente |
 | M4 — offline + pulido | ⏳ pendiente |
 
@@ -105,6 +105,13 @@ Vite hace proxy de `/v1` a `http://localhost:8080`. Para apuntar a staging:
 despliegue del panel viaja con el de la API. Recuerda `npm run build` y commitear
 el resultado cuando cambies la UI.
 
+Desde **Subir música** el panel calcula el SHA-256 en el navegador, pide una URL
+firmada y sube el MP3 directo a B2 (sin pasar el audio por Render). Después
+`POST /v1/admin/uploads/complete` descarga el objeto, valida el hash, extrae
+etiquetas/carátula con el mismo parser que el CLI y registra el catálogo. La CSP
+del panel autoriza el origen de `MUSICAPP_B2_ENDPOINT` y el bucket necesita la
+regla CORS de `admin set-cors`.
+
 Otros comandos útiles:
 
 ```bash
@@ -112,6 +119,7 @@ go run ./cmd/admin list-users
 go run ./cmd/admin reset-password --username admin
 go run ./cmd/admin disable-user --username alguien
 go run ./cmd/admin reconcile
+go run ./cmd/admin set-cors --origins https://musicapp-api-jf2c.onrender.com
 go run ./cmd/worker
 ```
 
@@ -119,6 +127,11 @@ go run ./cmd/worker
 rellena el vector de búsqueda, ajusta `release_type`, envía avisos a la cola de
 revisión y crea candidatos de grabaciones parecidas. El worker hace lo mismo al
 arrancar y cada `MUSICAPP_RECONCILE_INTERVAL_MINUTES` (60 por defecto).
+
+`admin set-cors` aplica al bucket la regla CORS que permite al panel subir audio
+directo a B2 desde el navegador. Por defecto usa `MUSICAPP_CORS_ORIGINS` más
+`MUSICAPP_PUBLIC_BASE_URL`; los orígenes siempre deben incluir el del panel (el
+mismo de la API si está embebido).
 
 ### API
 
@@ -146,6 +159,7 @@ POST   /v1/admin/recording-candidates/{id}/resolve  (admin)
 POST   /v1/admin/recordings/bulk-edit                (admin)
 POST   /v1/admin/recordings/{id}/overrides           (admin)
 POST   /v1/admin/releases/{id}/overrides             (admin)
+POST   /v1/admin/uploads/complete                    (admin)
 
 POST   /v1/ingest/check         (admin)
 POST   /v1/ingest/presign       (admin)
@@ -192,9 +206,11 @@ El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y health che
    $env:MUSICAPP_DATABASE_URL = "postgresql://...@....oregon-postgres.render.com/musicapp?sslmode=require"
    go run ./cmd/admin migrate up
    go run ./cmd/admin create-user --username fredyaranmx --role admin
+   go run ./cmd/admin set-cors --origins https://musicapp-api-jf2c.onrender.com
    ```
    Render rechaza `sslmode=disable`; añade `?sslmode=require` si la URL no lo trae. El `.env` local no pisa esa variable porque ya viene definida en el entorno.
    El `initialDeployHook` no es fiable en free (puede correr antes de que existan los secretos), así que las migraciones se lanzan manualmente.
+   `set-cors` necesita las credenciales de B2 en el entorno local y aplica la regla al bucket; repítelo si cambias el origen del panel.
 5. Verifica:
    ```bash
    curl https://musicapp-api-jf2c.onrender.com/healthz
@@ -203,7 +219,7 @@ El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y health che
 
 Render usa `/readyz` como health check del deploy, así que un deploy solo queda live si Postgres y B2 responden.
 
-Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2. El build `0.3.0-m2` añade reconciliación, cola de revisión, candidatos y el panel React embebido en `/admin/`.
+Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2. El build `0.4.0-m2` añade reconciliación, cola de revisión, candidatos, el panel React embebido en `/admin/` y la subida de MP3 desde el navegador con deduplicación por SHA-256.
 
 Notas del plan free:
 

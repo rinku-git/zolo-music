@@ -46,11 +46,25 @@ Si cambias la UI, vuelve a ejecutar `npm run build` y commitea `internal/webui/d
 ## Vistas
 
 - **Resumen**: contadores, almacenamiento y reconciliación manual.
+- **Subir música**: arrastrar o elegir MP3; SHA-256 en el navegador, subida directa a B2 y registro del catálogo en el servidor.
 - **Cola de revisión**: tags problemáticos, posiciones duplicadas y duraciones;
   permite corregir título de grabación/edición, año y tipo de edición.
 - **Duplicados**: candidatos de grabaciones parecidas con fusión o rechazo.
 - **Edición masiva**: compositor/género por artista o edición (máx. 5000).
 - **Usuarios**: alta, desactivar, reset de contraseña, reset de TOTP y sesiones.
+
+## Subida directa a B2
+
+El audio no pasa por la API: el panel pide `/v1/ingest/presign`, hace un `PUT`
+a B2 con progreso y luego `/v1/admin/uploads/complete`. El servidor descarga el
+objeto, comprueba el SHA-256, lee etiquetas y carátula, y registra el catálogo.
+
+Para que funcione en otro origen:
+
+- El bucket necesita una regla CORS con ese origen:
+  `go run ./cmd/admin set-cors --origins https://tu-panel.example.com`
+- La CSP del panel autoriza el origen de `MUSICAPP_B2_ENDPOINT`; si cambias de
+  endpoint, reconstruye el binario.
 
 ## Sesión
 
@@ -61,6 +75,6 @@ Si cambias la UI, vuelve a ejecutar `npm run build` y commitea `internal/webui/d
 
 ## Pendiente
 
-Subida drag-and-drop, merge de artistas/ediciones, lotes de ingesta, carátulas y
-curaduría (listas destacadas). El diseño completo está en
+Merge de artistas/ediciones, lotes de ingesta con job y curaduría (listas
+destacadas). El diseño completo está en
 [`../docs/PLAN.md`](../docs/PLAN.md) §11.

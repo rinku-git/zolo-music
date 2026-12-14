@@ -8,6 +8,7 @@
 //	admin disable-user --username ana
 //	admin enable-user --username ana
 //	admin reconcile
+//	admin set-cors [--origins https://panel.example.com,http://localhost:5173]
 package main
 
 import (
@@ -24,6 +25,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/db"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
+	"github.com/fredyaranmx/musicapp/internal/storage"
 )
 
 func main() {
@@ -54,6 +56,8 @@ func main() {
 		runSetDisabled(ctx, cfg, os.Args[1], os.Args[2:])
 	case "reconcile":
 		runReconcile(ctx, cfg)
+	case "set-cors":
+		runSetCORS(ctx, cfg, os.Args[2:])
 	default:
 		usage()
 		os.Exit(2)
@@ -69,7 +73,8 @@ func usage() {
   admin reset-totp --username <nombre>
   admin disable-user --username <nombre>
   admin enable-user --username <nombre>
-  admin reconcile`)
+  admin reconcile
+  admin set-cors [--origins <origen1,origen2>]`)
 }
 
 func runMigrate(ctx context.Context, cfg config.Config, args []string) {
@@ -234,6 +239,50 @@ func runReconcile(ctx context.Context, cfg config.Config) {
 	fmt.Printf("  avisos de revisión:   %d\n", summary.ReviewItems)
 	fmt.Printf("  candidatos:           %d\n", summary.Candidates)
 	fmt.Printf("  duración:             %s\n", summary.Duration)
+}
+
+func runSetCORS(ctx context.Context, cfg config.Config, args []string) {
+	fs := flag.NewFlagSet("set-cors", flag.ExitOnError)
+	origins := fs.String("origins", "", "orígenes permitidos separados por coma")
+	_ = fs.Parse(args)
+
+	list := append([]string{}, cfg.CORSOrigins...)
+	if strings.TrimSpace(*origins) != "" {
+		list = strings.Split(*origins, ",")
+	}
+	// El panel vive en el mismo origen que la API, así que también necesita
+	// permiso para subir a B2 directamente desde el navegador.
+	if cfg.PublicBaseURL != "" {
+		list = append(list, cfg.PublicBaseURL)
+	}
+	cleaned := cleanOrigins(list)
+	if len(cleaned) == 0 {
+		fatal(fmt.Errorf("no hay orígenes: usa --origins o MUSICAPP_CORS_ORIGINS"))
+	}
+
+	client, err := storage.New(ctx, cfg)
+	if err != nil {
+		fatal(err)
+	}
+	if err := client.SetBucketCORS(ctx, cleaned); err != nil {
+		fatal(err)
+	}
+	fmt.Printf("CORS aplicado al bucket %s\n  orígenes: %s\n", client.Bucket(), strings.Join(cleaned, ", "))
+}
+
+// cleanOrigins normaliza y deduplica orígenes: sin barra final y sin vacíos.
+func cleanOrigins(origins []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(origins))
+	for _, origin := range origins {
+		origin = strings.TrimRight(strings.TrimSpace(origin), "/")
+		if origin == "" || seen[origin] {
+			continue
+		}
+		seen[origin] = true
+		out = append(out, origin)
+	}
+	return out
 }
 
 func adminService(ctx context.Context, cfg config.Config) (*pgxpool.Pool, *db.AuthStore, *auth.Service) {

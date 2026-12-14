@@ -4,9 +4,11 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -15,8 +17,16 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 
 	"github.com/fredyaranmx/musicapp/internal/config"
+)
+
+var (
+	// ErrObjectNotFound indica que la clave no existe en el bucket.
+	ErrObjectNotFound = errors.New("objeto no encontrado en B2")
+	// ErrObjectTooLarge indica que el objeto supera el límite permitido.
+	ErrObjectTooLarge = errors.New("objeto demasiado grande")
 )
 
 const maxPresignTTL = 7 * 24 * time.Hour
@@ -169,6 +179,71 @@ func (c *Client) HeadObject(ctx context.Context, key string) error {
 	_, err := c.s3.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(c.bucket),
 		Key:    aws.String(key),
+	})
+	return err
+}
+
+// ReadObject descarga un objeto completo, con un límite de tamaño para no
+// consumir memoria sin control.
+func (c *Client) ReadObject(ctx context.Context, key string, maxBytes int64) ([]byte, error) {
+	out, err := c.s3.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(c.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		var noKey *s3types.NoSuchKey
+		var apiErr smithy.APIError
+		if errors.As(err, &noKey) ||
+			(errors.As(err, &apiErr) && (apiErr.ErrorCode() == "NoSuchKey" || apiErr.ErrorCode() == "NotFound")) {
+			return nil, ErrObjectNotFound
+		}
+		return nil, err
+	}
+	defer out.Body.Close()
+
+	if out.ContentLength != nil && maxBytes > 0 && *out.ContentLength > maxBytes {
+		return nil, ErrObjectTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(out.Body, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if maxBytes > 0 && int64(len(data)) > maxBytes {
+		return nil, ErrObjectTooLarge
+	}
+	return data, nil
+}
+
+// PutObject sube un objeto desde el servidor. Se usa para las carátulas que se
+// extraen del audio subido desde el panel.
+func (c *Client) PutObject(ctx context.Context, key, contentType string, data []byte) error {
+	in := &s3.PutObjectInput{
+		Bucket: aws.String(c.bucket),
+		Key:    aws.String(key),
+		Body:   bytes.NewReader(data),
+	}
+	if contentType != "" {
+		in.ContentType = aws.String(contentType)
+	}
+	_, err := c.s3.PutObject(ctx, in)
+	return err
+}
+
+// SetBucketCORS aplica la regla que permite al panel subir archivos firmados
+// directamente a B2 desde el navegador.
+func (c *Client) SetBucketCORS(ctx context.Context, origins []string) error {
+	if len(origins) == 0 {
+		return errors.New("faltan orígenes para CORS")
+	}
+	_, err := c.s3.PutBucketCors(ctx, &s3.PutBucketCorsInput{
+		Bucket: aws.String(c.bucket),
+		CORSConfiguration: &s3types.CORSConfiguration{CORSRules: []s3types.CORSRule{{
+			AllowedHeaders: []string{"*"},
+			AllowedMethods: []string{"GET", "HEAD", "PUT", "POST", "DELETE"},
+			AllowedOrigins: origins,
+			ExposeHeaders:  []string{"ETag", "x-amz-request-id"},
+			MaxAgeSeconds:  aws.Int32(3600),
+		}}},
 	})
 	return err
 }

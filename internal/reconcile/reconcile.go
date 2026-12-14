@@ -15,6 +15,7 @@ package reconcile
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -82,9 +83,27 @@ type stepError struct {
 func (e *stepError) Error() string { return "reconciliar " + e.step + ": " + e.err.Error() }
 func (e *stepError) Unwrap() error { return e.err }
 
-const searchVectorSQL = `
-WITH doc AS (
-    SELECT rec.id,
+// Touch actualiza la búsqueda de una grabación recién registrada y el tipo de
+// su edición sin esperar a la pasada completa. Los avisos de curaduría los
+// sigue creando Run.
+func (s *Service) Touch(ctx context.Context, recordingID, releaseID string) error {
+	if recordingID != "" {
+		if _, err := s.pool.Exec(ctx, `
+UPDATE recordings rec SET search_vector = `+searchVectorExpr+`
+WHERE rec.id = $1::uuid AND rec.deleted_at IS NULL
+  AND rec.search_vector IS DISTINCT FROM `+searchVectorExpr, recordingID); err != nil {
+			return fmt.Errorf("actualizar búsqueda: %w", err)
+		}
+	}
+	if releaseID != "" {
+		if _, err := s.pool.Exec(ctx, touchReleaseTypeSQL, releaseID); err != nil {
+			return fmt.Errorf("ajustar tipo de edición: %w", err)
+		}
+	}
+	return nil
+}
+
+const searchVectorExpr = `
         setweight(to_tsvector('simple', unaccent(coalesce(rec.title, ''))), 'A') ||
         setweight(to_tsvector('simple', unaccent(coalesce(rec.composer, ''))), 'C') ||
         setweight(to_tsvector('simple', unaccent(coalesce((
@@ -98,13 +117,44 @@ WITH doc AS (
             FROM release_tracks rt
             JOIN releases r ON r.id = rt.release_id
             WHERE rt.recording_id = rec.id AND r.deleted_at IS NULL
-        ), ''))), 'C') AS vec
+        ), ''))), 'C')`
+
+const searchVectorSQL = `
+WITH doc AS (
+    SELECT rec.id,
+        ` + searchVectorExpr + ` AS vec
     FROM recordings rec
     WHERE rec.deleted_at IS NULL
 )
 UPDATE recordings rec SET search_vector = doc.vec
 FROM doc
 WHERE rec.id = doc.id AND rec.search_vector IS DISTINCT FROM doc.vec`
+
+const touchReleaseTypeSQL = `
+WITH counts AS (
+    SELECT count(*) AS n
+    FROM release_tracks rt
+    JOIN releases r ON r.id = rt.release_id AND r.deleted_at IS NULL
+    WHERE rt.release_id = $1::uuid
+)
+UPDATE releases r
+SET release_type = CASE
+    WHEN c.n <= 1 THEN 'single'
+    WHEN c.n <= 3 THEN 'ep'
+    ELSE 'album'
+END
+FROM counts c
+WHERE r.id = $1::uuid
+  AND r.deleted_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM release_overrides o
+      WHERE o.release_id = r.id AND o.field = 'release_type'
+  )
+  AND r.release_type IS DISTINCT FROM CASE
+      WHEN c.n <= 1 THEN 'single'
+      WHEN c.n <= 3 THEN 'ep'
+      ELSE 'album'
+  END`
 
 const releaseTypeSQL = `
 WITH counts AS (

@@ -48,6 +48,16 @@ func TestHandlerServesHashedAssets(t *testing.T) {
 	}
 }
 
+func TestHandlerAllowsB2Connect(t *testing.T) {
+	rec := httptest.NewRecorder()
+	New("https://s3.us-east-005.backblazeb2.com/ruta/ignorada").ServeHTTP(
+		rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "connect-src 'self' https://s3.us-east-005.backblazeb2.com") {
+		t.Fatalf("CSP sin el origen de B2: %q", csp)
+	}
+}
+
 func TestHandlerReturns404ForMissingAssets(t *testing.T) {
 	rec := httptest.NewRecorder()
 	New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/no-existe.js", nil))

@@ -153,6 +153,34 @@ export interface BulkEditRequest {
   set: { composer?: string; genre_id?: string }
 }
 
+export interface PresignResponse {
+  mode: 'single' | 'multipart'
+  key: string
+  url?: string
+  upload_id?: string
+  expires_in: number
+}
+
+export interface UploadResult {
+  track: {
+    release_id: string
+    release_track_id: string
+    recording_id: string
+    track_file_id: string
+    existing: boolean
+  }
+  tags: {
+    title: string
+    artist: string
+    album: string
+    album_artist: string
+    track: string
+    disc: string
+    date: string
+    genre: string
+  }
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code?: string
@@ -347,8 +375,7 @@ export const api = {
       body: JSON.stringify({ field, value }),
     }),
 
-  users: () => request<{ users: User[] }>('/v1/admin/users'),
-  createUser: (body: { username: string; password?: string; role: Role }) =>
+  users: () => request<{ users: User[] }>('/v1/admin/users'),  createUser: (body: { username: string; password?: string; role: Role }) =>
     request<CreatedUser>('/v1/admin/users', { method: 'POST', body: JSON.stringify(body) }),
   updateUser: (
     id: string,
@@ -362,8 +389,63 @@ export const api = {
   revokeSession: (id: string) =>
     request<void>(`/v1/admin/sessions/${id}`, { method: 'DELETE' }),
 
+  checkHashes: (hashes: string[]) =>
+    request<{ existing: string[]; missing: string[] }>('/v1/ingest/check', {
+      method: 'POST',
+      body: JSON.stringify({ hashes }),
+    }),
+  presignAudio: (sha256: string, size: number) =>
+    request<PresignResponse>('/v1/ingest/presign', {
+      method: 'POST',
+      body: JSON.stringify({ sha256, size, parts: 1 }),
+    }),
+  completeUpload: (body: { sha256: string; size: number; name: string }) =>
+    request<UploadResult>('/v1/admin/uploads/complete', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
   artists: (params: { after?: string; limit?: number }) =>
     request<{ artists: Artist[]; next_after?: string }>(`/v1/artists${query(params)}`),
   releases: (params: { after?: string; limit?: number; type?: string; artist_id?: string }) =>
     request<{ releases: Release[]; next_after?: string }>(`/v1/releases${query(params)}`),
+}
+
+// sha256Hex calcula el hash del archivo en el navegador. El servidor lo vuelve
+// a comprobar antes de registrar el catálogo.
+export async function sha256Hex(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer()
+  const digest = await crypto.subtle.digest('SHA-256', buffer)
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+}
+
+// putFile sube el archivo directo a B2 con la URL firmada y reporta progreso.
+export function putFile(
+  url: string,
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', url)
+    xhr.setRequestHeader('Content-Type', 'audio/mpeg')
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100))
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve()
+      else reject(new ApiError(`B2 rechazó la subida (${xhr.status})`, xhr.status))
+    }
+    xhr.onerror = () =>
+      reject(
+        new ApiError(
+          'No se pudo conectar con B2. Revisa la red, la CSP del panel y la regla CORS del bucket.',
+          0,
+        ),
+      )
+    xhr.onabort = () => reject(new ApiError('Subida cancelada', 0))
+    xhr.send(file)
+  })
 }
