@@ -27,6 +27,10 @@ web/node_modules/
 web/dist/
 web/.vite/
 
+# Roku
+roku/out/
+.roku-deploy-staging/
+
 # Android
 android/.gradle/
 android/build/

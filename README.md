@@ -4,7 +4,7 @@ App de streaming de música **personal**: música pura, sin algoritmos invasivos
 
 - **Backend**: Go + PostgreSQL
 - **Panel admin**: React
-- **Cliente**: Android (Kotlin + Media3)
+- **Cliente**: Android (Kotlin + Media3) y Roku (Zolo, BrightScript/SceneGraph)
 - **Almacenamiento**: Backblaze B2 detrás de Cloudflare
 
 El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
@@ -18,6 +18,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 | M0 — auditoría de metadatos | ✅ |
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
 | M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin, panel React, subida a B2 e imágenes de artista |
+| Cliente Roku — Zolo | 🟡 MVP implementado; falta probar en hardware |
 | M3 — Android MVP | ⏳ pendiente |
 | M4 — offline + pulido | ⏳ pendiente |
 
@@ -37,7 +38,8 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 - Go 1.26+
 - PostgreSQL 17 (o Docker para levantar Postgres + MinIO)
 - Node 20+ (panel admin)
-- Android Studio (cliente, más adelante)
+- Android Studio (cliente Android, más adelante)
+- Roku con modo desarrollador y Node 20+ (cliente Zolo; ver [`roku/README.md`](roku/README.md))
 
 ---
 
@@ -132,6 +134,20 @@ arrancar y cada `MUSICAPP_RECONCILE_INTERVAL_MINUTES` (60 por defecto).
 directo a B2 desde el navegador. Por defecto usa `MUSICAPP_CORS_ORIGINS` más
 `MUSICAPP_PUBLIC_BASE_URL`; los orígenes siempre deben incluir el del panel (el
 mismo de la API si está embebido).
+
+### Cliente Roku Zolo
+
+El canal vive en [`roku/`](roku/README.md) y consume la misma API con
+`art_url` y `playback.url` firmadas. Es un MVP de streaming: login, artistas,
+ediciones, pistas y reproducción; sin offline, búsqueda ni cola persistente.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\roku\tools\package.ps1
+```
+
+El comando valida con BrighterScript y genera `roku/out/zolo-roku.zip` para
+sideload. El logo fuente es `logo.png`; las imágenes de marca se regeneran con
+`roku/tools/make-images.ps1`.
 
 ### API
 

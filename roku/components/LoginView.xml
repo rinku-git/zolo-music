@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="LoginView" extends="Group">
+  <interface>
+    <field id="username" type="string" onChange="onUsernameChanged" />
+    <field id="busy" type="boolean" onChange="onBusyChanged" />
+    <field id="errorText" type="string" onChange="onErrorChanged" />
+    <field id="needTOTP" type="boolean" onChange="onTOTPChanged" />
+    <field id="command" type="assocarray" />
+    <function name="focusDefault" />
+  </interface>
+
+  <script type="text/brightscript" uri="LoginView.brs" />
+
+  <children>
+    <Poster uri="pkg:/images/login-bg-fhd.png" width="1280" height="720" />
+    <Poster uri="pkg:/images/logo.png" translation="[80,52]" width="230" height="69" />
+    <Label translation="[80,136]" width="520" height="28" text="MÚSICA PURA" font="font:SmallSystemFont" color="0x8A8A8AFF" />
+    <Label translation="[80,184]" width="560" height="48" text="Inicia sesión" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+    <Label translation="[80,236]" width="560" height="30" text="Accede a tu biblioteca privada." font="font:SmallSystemFont" color="0xB0B0B0FF" />
+
+    <Button id="usernameButton" translation="[80,290]" minWidth="440" maxWidth="440" height="56"
+            text="Usuario: elegir" textFont="font:MediumSystemFont" focusedTextFont="font:MediumBoldSystemFont"
+            textColor="0xFFFFFFFF" focusedTextColor="0x1A1A1AFF" showFocusFootprint="true"
+            focusBitmapUri="pkg:/images/button-focus.png" focusFootprintBitmapUri="pkg:/images/button-footprint.png" />
+    <Button id="passwordButton" translation="[80,352]" minWidth="440" maxWidth="440" height="56"
+            text="Contraseña: elegir" textFont="font:MediumSystemFont" focusedTextFont="font:MediumBoldSystemFont"
+            textColor="0xFFFFFFFF" focusedTextColor="0x1A1A1AFF" showFocusFootprint="true"
+            focusBitmapUri="pkg:/images/button-focus.png" focusFootprintBitmapUri="pkg:/images/button-footprint.png" />
+    <Button id="totpButton" translation="[80,414]" minWidth="440" maxWidth="440" height="56" visible="false"
+            text="Código 2FA: elegir" textFont="font:MediumSystemFont" focusedTextFont="font:MediumBoldSystemFont"
+            textColor="0xFFFFFFFF" focusedTextColor="0x1A1A1AFF" showFocusFootprint="true"
+            focusBitmapUri="pkg:/images/button-focus.png" focusFootprintBitmapUri="pkg:/images/button-footprint.png" />
+    <Button id="signInButton" translation="[80,414]" minWidth="240" maxWidth="240" height="56"
+            text="Entrar" textFont="font:MediumSystemFont" focusedTextFont="font:MediumBoldSystemFont"
+            textColor="0xFFFFFFFF" focusedTextColor="0x1A1A1AFF" showFocusFootprint="true"
+            focusBitmapUri="pkg:/images/button-focus.png" focusFootprintBitmapUri="pkg:/images/button-footprint.png" />
+
+    <Label id="errorLabel" translation="[80,486]" width="560" height="70" wrap="true" visible="false"
+           font="font:SmallSystemFont" color="0xFF7B7BFF" />
+    <Label translation="[80,640]" width="620" height="36"
+           text="Usa las flechas y OK del control remoto. Atrás sale del canal."
+           font="font:SmallSystemFont" color="0x7A7A7AFF" />
+  </children>
+</component>

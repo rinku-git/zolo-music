@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="TrackItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onContent" />
+    <field id="focusPercent" type="float" onChange="onFocus" />
+    <field id="itemHasFocus" type="boolean" onChange="onFocus" />
+  </interface>
+
+  <script type="text/brightscript" uri="TrackItem.brs" />
+
+  <children>
+    <Rectangle id="divider" translation="[0,55]" width="1120" height="1" color="0x2A2A2AFF" />
+    <Label id="trackNumber" translation="[0,14]" width="48" height="28" horizAlign="right" vertAlign="center" font="font:SmallSystemFont" color="0x8A8A8AFF" />
+    <Label id="trackTitle" translation="[64,7]" width="700" height="24" vertAlign="center" font="font:MediumSystemFont" color="0xFFFFFFFF" />
+    <Label id="trackArtists" translation="[64,30]" width="760" height="18" font="font:SmallSystemFont" color="0x8A8A8AFF" />
+    <Label id="durationText" translation="[980,14]" width="140" height="28" horizAlign="right" vertAlign="center" font="font:SmallSystemFont" color="0x8A8A8AFF" />
+  </children>
+</component>

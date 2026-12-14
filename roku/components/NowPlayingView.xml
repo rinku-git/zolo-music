@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="NowPlayingView" extends="Group">
+  <interface>
+    <field id="title" type="string" onChange="refresh" />
+    <field id="artist" type="string" onChange="refresh" />
+    <field id="album" type="string" onChange="refresh" />
+    <field id="coverUrl" type="string" onChange="refresh" />
+    <field id="duration" type="float" onChange="refresh" />
+    <field id="position" type="float" onChange="refresh" />
+    <field id="queueIndex" type="integer" onChange="refresh" />
+    <field id="queueCount" type="integer" onChange="refresh" />
+    <field id="isPlaying" type="boolean" onChange="refresh" />
+    <field id="loading" type="boolean" onChange="refresh" />
+    <field id="state" type="string" onChange="refresh" />
+    <field id="command" type="assocarray" />
+    <function name="focusDefault" />
+  </interface>
+
+  <script type="text/brightscript" uri="NowPlayingView.brs" />
+
+  <children>
+    <Rectangle width="1280" height="720" color="0x0A0A0AFF" />
+
+    <Label translation="[80,44]" width="700" height="34" text="Reproduciendo" font="font:MediumBoldSystemFont" color="0x8A8A8AFF" />
+    <Label translation="[860,44]" width="340" height="26" text="Atrás vuelve a la edición"
+           font="font:SmallSystemFont" color="0x7A7A7AFF" horizAlign="right" />
+
+    <Poster id="placeholder" uri="pkg:/images/cover-placeholder.png" translation="[80,120]" width="300" height="300" />
+    <Poster id="art" translation="[80,120]" width="300" height="300" />
+
+    <Label id="titleLabel" translation="[420,118]" width="760" height="100" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" wrap="true" />
+    <Label id="artistLabel" translation="[420,226]" width="760" height="38" font="font:MediumSystemFont" color="0xFFFFFFFF" />
+    <Label id="albumLabel" translation="[420,266]" width="760" height="28" font="font:SmallSystemFont" color="0x8A8A8AFF" />
+    <Label id="stateLabel" translation="[420,302]" width="760" height="26" font="font:SmallSystemFont" color="0xFFD700FF" />
+    <Label id="queueLabel" translation="[420,334]" width="760" height="26" font="font:SmallSystemFont" color="0x8A8A8AFF" />
+
+    <Rectangle id="progressTrack" translation="[420,382]" width="780" height="6" color="0x2A2A2AFF" />
+    <Rectangle id="progressFill" translation="[420,382]" width="0" height="6" color="0xFFD700FF" />
+    <Label id="positionLabel" translation="[420,396]" width="120" height="26" font="font:SmallSystemFont" color="0x8A8A8AFF" />
+    <Label id="durationLabel" translation="[1080,396]" width="120" height="26" font="font:SmallSystemFont" color="0x8A8A8AFF" horizAlign="right" />
+
+    <Button id="prevButton" translation="[420,452]" minWidth="170" maxWidth="170" height="56"
+            text="Anterior" textFont="font:SmallSystemFont" focusedTextFont="font:MediumBoldSystemFont"
+            textColor="0xFFFFFFFF" focusedTextColor="0x1A1A1AFF" showFocusFootprint="true"
+            focusBitmapUri="pkg:/images/button-focus.png" focusFootprintBitmapUri="pkg:/images/button-footprint.png" />
+    <Button id="playButton" translation="[606,452]" minWidth="230" maxWidth="230" height="56"
+            text="Reproducir" textFont="font:SmallSystemFont" focusedTextFont="font:MediumBoldSystemFont"
+            textColor="0xFFFFFFFF" focusedTextColor="0x1A1A1AFF" showFocusFootprint="true"
+            focusBitmapUri="pkg:/images/button-focus.png" focusFootprintBitmapUri="pkg:/images/button-footprint.png" />
+    <Button id="nextButton" translation="[852,452]" minWidth="170" maxWidth="170" height="56"
+            text="Siguiente" textFont="font:SmallSystemFont" focusedTextFont="font:MediumBoldSystemFont"
+            textColor="0xFFFFFFFF" focusedTextColor="0x1A1A1AFF" showFocusFootprint="true"
+            focusBitmapUri="pkg:/images/button-focus.png" focusFootprintBitmapUri="pkg:/images/button-footprint.png" />
+
+    <Label translation="[420,536]" width="760" height="30" text="OK pausa o reanuda · usa las flechas para elegir un control"
+           font="font:SmallSystemFont" color="0x7A7A7AFF" />
+  </children>
+</component>

@@ -31,7 +31,7 @@ El valor no es "otro Spotify", es lo contrario:
 | Podcasts, audiolibros, video | Fuera de alcance |
 | Letras sincronizadas (v1) | Fuera de alcance; evaluable después |
 | Transcodificación de audio | Biblioteca 100% MP3; se sirve el original |
-| iOS | Solo Android |
+| iOS | Solo Android en móvil; Roku es el cliente de TV |
 | Registro público | Instancia privada |
 
 ### 1.4 Sí-objetivos
@@ -53,7 +53,7 @@ El valor no es "otro Spotify", es lo contrario:
 | Roles | `admin` y `listener` (solo dos en v1) |
 | Formato de audio | MP3 original, sin transcodificar |
 | Offline | Sí, descarga por álbum/lista (Media3) |
-| Cliente | Solo Android (Kotlin), sin capa multiplataforma |
+| Cliente | Android (Kotlin) para móvil; Roku (BrightScript/SceneGraph) para TV; sin capa compartida |
 | Ingesta | CLI `musicapp-sync` en la máquina del admin, reanudable |
 | Backend | Go + PostgreSQL, Fly.io (`api` + `worker`), River para jobs |
 | Almacenamiento | Backblaze B2 (API S3) tras Cloudflare |
@@ -102,6 +102,10 @@ El valor no es "otro Spotify", es lo contrario:
 └──────────────────┘
 ```
 
+> **Roku (Zolo)** consume la misma API REST. Reproduce MP3 con el nodo `Audio`
+> de SceneGraph y carga las portadas con `art_url` firmadas; no comparte código
+> con Android ni tiene offline.
+
 ### 3.2 Principios
 
 1. **El servidor Go nunca sirve audio.** Firma URLs de corta duración; el cliente descarga directo de B2. B2 soporta `Range` → el *seek* funciona nativo.
@@ -140,7 +144,16 @@ Vite · React 19 · TypeScript · TanStack Query/Router/Table · Tailwind v4 · 
 
 Jetpack Compose · Material 3 · **Media3** (ExoPlayer + `MediaSessionService` + `DownloadService`) · Hilt · Retrofit + kotlinx.serialization · Room · Paging 3 · Coil 3 · DataStore · WorkManager. `minSdk 26`, `targetSdk` más reciente.
 
-### 4.4 Infraestructura
+### 4.4 Roku (BrightScript)
+
+SceneGraph + BrightScript, sin WebView. La UI está diseñada a 1280×720 con
+`ui_resolutions=hd`: `MarkupGrid` para artistas y ediciones, `MarkupList` para
+pistas, `Button` para controles y `Audio` para reproducción. Un `Task` (Worker)
+ejecuta HTTP y refresh de tokens fuera del hilo de render; los tokens viven en
+`roRegistrySection`. El arte y el audio usan URLs firmadas de B2 para no mandar
+`Authorization` al CDN. Código y sideload en [`roku/`](../roku/README.md).
+
+### 4.5 Infraestructura
 
 - **Fly.io**, región `qro` (Querétaro) si el uso principal es México.
 - Dos *process groups* del mismo binario: `api` y `worker`. `release_command` corre migraciones.
@@ -148,7 +161,7 @@ Jetpack Compose · Material 3 · **Media3** (ExoPlayer + `MediaSessionService` +
 - **Cloudflare** (plan free) delante del bucket B2 con dominio propio.
 - HTTPS lo provee Fly; no hace falta terminación TLS propia.
 
-### 4.5 Costes estimados
+### 4.6 Costes estimados
 
 | Concepto | Estimado |
 |---|---|
@@ -637,6 +650,19 @@ Esto va en M3 desde el primer día, no como parche.
 - Descargas sobreviven reinicios; reconciliación al abrir la app.
 - WiFi-only configurable.
 
+### 12.6 Roku (Zolo)
+
+MVP de TV en `roku/`:
+
+- Login con usuario/contraseña y TOTP solo si la cuenta lo exige.
+- Artistas paginados con `after`; ediciones por artista; pistas por edición.
+- Reproducción MP3 con el nodo `Audio`; controles anterior / pausa / siguiente.
+- Tokens en `roRegistrySection` y refresh automático una vez ante `401`.
+- Arte y playback con URL firmada de B2, sin cabecera `Authorization`.
+
+Pendiente: búsqueda, cola persistente, reanudación entre sesiones y probar en
+hardware Roku. Se empaqueta con `roku/tools/package.ps1` y BrighterScript.
+
 ---
 
 ## 13. M0 — Auditoría de metadatos (primer entregable)
@@ -708,6 +734,7 @@ genre_numeric.mp3
 | **M0** | `musicapp-sync scan`, informe sobre la muestra, reglas y fixtures | 1–2 sem |
 | **M1** | Backend: schema, migraciones, auth multi-usuario, API de ingesta, B2+Cloudflare validado, deploy en Fly | 2–3 sem |
 | **M2** | `sync` reanudable, pipeline de normalización, admin de revisión y edición masiva | 2–3 sem |
+| **Roku Zolo** | Login, artistas, ediciones, pistas y reproducción streaming (MVP) | implementado; validar en hardware |
 | **M3** | Android: login, biblioteca paginada, reproducción background, `ResolvingDataSource` | 2–3 sem |
 | **M4** | Offline (Media3), listas, favoritos, pulido, métricas | 2 sem |
 
@@ -761,6 +788,7 @@ musicapp/
 │  └─ normalize/           # reglas puras, testeables
 ├─ web/                    # React admin
 ├─ android/                # Kotlin
+├─ roku/                   # canal Zolo (BrightScript/SceneGraph)
 ├─ testdata/mp3/           # fixtures rotos
 ├─ docs/
 │  ├─ PLAN.md              # este documento

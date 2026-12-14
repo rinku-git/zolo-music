@@ -1,0 +1,11 @@
+title=Zolo
+subtitle=Música pura
+major_version=1
+minor_version=0
+build_version=0
+mm_icon_fhd=pkg:/images/channel-poster-fhd.png
+mm_icon_hd=pkg:/images/channel-poster-hd.png
+splash_screen_fhd=pkg:/images/splash-fhd.png
+splash_screen_hd=pkg:/images/splash-hd.png
+ui_resolutions=hd
+rsg_version=1.2

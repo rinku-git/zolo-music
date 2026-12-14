@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="ArtistView" extends="Group">
+  <interface>
+    <field id="artistName" type="string" onChange="onHeaderChanged" />
+    <field id="artistArtUrl" type="string" onChange="onHeaderChanged" />
+    <field id="meta" type="string" onChange="onHeaderChanged" />
+    <field id="loading" type="boolean" onChange="onStateChanged" />
+    <field id="message" type="string" onChange="onStateChanged" />
+    <field id="releases" type="array" onChange="onReleases" />
+    <field id="command" type="assocarray" />
+    <function name="focusDefault" />
+  </interface>
+
+  <script type="text/brightscript" uri="ArtistView.brs" />
+
+  <children>
+    <Rectangle width="1280" height="720" color="0x0A0A0AFF" />
+
+    <Poster id="placeholder" uri="pkg:/images/cover-placeholder.png" translation="[56,72]" width="160" height="160" />
+    <Poster id="art" translation="[56,72]" width="160" height="160" />
+
+    <Label id="artistName" translation="[244,74]" width="920" height="56" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" wrap="true" />
+    <Label id="meta" translation="[244,136]" width="820" height="26" font="font:SmallSystemFont" color="0x8A8A8AFF" />
+    <Label translation="[244,176]" width="820" height="26" text="OK abre una edición · Atrás vuelve a artistas"
+           font="font:SmallSystemFont" color="0x6F6F6FFF" />
+
+    <Label translation="[56,250]" width="500" height="28" text="Ediciones" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" />
+
+    <MarkupGrid id="grid" translation="[56,286]"
+                itemComponentName="ReleaseItem" itemSize="[160,210]" numColumns="7" numRows="2"
+                itemSpacing="[8,8]" focusBitmapUri="pkg:/images/focus-release.png"
+                focusFootprintBitmapUri="pkg:/images/focus-none.png"
+                drawFocusFeedback="true" drawFocusFeedbackOnTop="true" />
+
+    <Label id="status" translation="[56,286]" width="1168" height="360" horizAlign="center" vertAlign="center"
+           font="font:MediumSystemFont" color="0x8A8A8AFF" wrap="true" visible="false" />
+  </children>
+</component>

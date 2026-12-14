@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="TrackContent" extends="ContentNode">
+  <interface>
+    <field id="trackIndex" type="integer" />
+    <field id="trackNumber" type="string" />
+    <field id="trackTitle" type="string" />
+    <field id="trackArtists" type="string" />
+    <field id="durationText" type="string" />
+    <field id="hasFile" type="boolean" />
+  </interface>
+</component>
