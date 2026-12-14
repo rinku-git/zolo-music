@@ -58,6 +58,7 @@ func (f *fakeStore) ReadObject(context.Context, string, int64) ([]byte, error) {
 }
 
 func (f *fakeStore) PutObject(context.Context, string, string, []byte) error { return nil }
+func (f *fakeStore) DeleteObject(context.Context, string) error              { return nil }
 
 // newIngestServer monta un handler con un admin autenticado y almacenamiento falso.
 func newIngestServer(t *testing.T) (http.Handler, string, *fakeStore) {

@@ -27,7 +27,7 @@ import (
 )
 
 // appVersion identifica el build desplegado en /readyz y /v1/ping.
-const appVersion = "0.4.0-m2"
+const appVersion = "0.5.0-m2"
 
 // Pinger es lo mínimo que necesita readiness de la base de datos.
 type Pinger interface {
@@ -46,6 +46,7 @@ type ObjectStore interface {
 	HeadObject(ctx context.Context, key string) error
 	ReadObject(ctx context.Context, key string, maxBytes int64) ([]byte, error)
 	PutObject(ctx context.Context, key, contentType string, data []byte) error
+	DeleteObject(ctx context.Context, key string) error
 }
 
 // Options agrupa las dependencias del servidor.
@@ -123,6 +124,8 @@ func (s *server) routes() http.Handler {
 				r.Post("/recordings/{id}/overrides", s.adminRecordingOverride)
 				r.Post("/releases/{id}/overrides", s.adminReleaseOverride)
 				r.Post("/uploads/complete", s.adminCompleteUpload)
+				r.Post("/artists/{id}/art", s.adminUploadArtistArt)
+				r.Delete("/artists/{id}/art", s.adminDeleteArtistArt)
 			})
 
 			r.Route("/ingest", func(r chi.Router) {
@@ -134,6 +137,7 @@ func (s *server) routes() http.Handler {
 
 			r.Get("/artists", s.listArtists)
 			r.Get("/artists/{id}", s.getArtist)
+			r.Get("/artists/{id}/art", s.getArtistArt)
 			r.Get("/releases", s.listReleases)
 			r.Get("/releases/{id}", s.getRelease)
 			r.Get("/releases/{id}/art", s.getReleaseArt)

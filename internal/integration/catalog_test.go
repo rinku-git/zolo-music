@@ -41,6 +41,7 @@ func (presignStore) ReadObject(context.Context, string, int64) ([]byte, error) {
 	return nil, nil
 }
 func (presignStore) PutObject(context.Context, string, string, []byte) error { return nil }
+func (presignStore) DeleteObject(context.Context, string) error              { return nil }
 
 func TestCatalogHTTPEndToEnd(t *testing.T) {
 	p := requireDB(t)

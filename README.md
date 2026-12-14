@@ -17,7 +17,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 |---|---|
 | M0 — auditoría de metadatos | ✅ |
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
-| M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin, panel React y subida a B2 |
+| M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin, panel React, subida a B2 e imágenes de artista |
 | M3 — Android MVP | ⏳ pendiente |
 | M4 — offline + pulido | ⏳ pendiente |
 
@@ -160,13 +160,16 @@ POST   /v1/admin/recordings/bulk-edit                (admin)
 POST   /v1/admin/recordings/{id}/overrides           (admin)
 POST   /v1/admin/releases/{id}/overrides             (admin)
 POST   /v1/admin/uploads/complete                    (admin)
+POST   /v1/admin/artists/{id}/art                    (admin, multipart)
+DELETE /v1/admin/artists/{id}/art                    (admin)
 
 POST   /v1/ingest/check         (admin)
 POST   /v1/ingest/presign       (admin)
 POST   /v1/ingest/complete      (admin)
 
-GET    /v1/artists?after=&limit=              (Bearer)
+GET    /v1/artists?after=&limit=&q=&missing_image=1   (Bearer)
 GET    /v1/artists/{id}                        (Bearer)
+GET    /v1/artists/{id}/art?variant=thumb|full (Bearer)
 GET    /v1/releases?after=&limit=&type=&artist_id=  (Bearer)
 GET    /v1/releases/{id}                       (Bearer)
 GET    /v1/releases/{id}/art    → 302 a B2     (Bearer)
@@ -219,7 +222,7 @@ El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y health che
 
 Render usa `/readyz` como health check del deploy, así que un deploy solo queda live si Postgres y B2 responden.
 
-Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2. El build `0.4.0-m2` añade reconciliación, cola de revisión, candidatos, el panel React embebido en `/admin/` y la subida de MP3 desde el navegador con deduplicación por SHA-256.
+Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2. El build `0.5.0-m2` añade reconciliación, cola de revisión, candidatos, el panel React embebido en `/admin/`, la subida de MP3 desde el navegador con deduplicación por SHA-256 y la biblioteca de artistas con foto manual (variantes 320/1080 px en B2 y marcador de iniciales).
 
 Notas del plan free:
 

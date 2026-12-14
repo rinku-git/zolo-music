@@ -6,6 +6,7 @@ import { Button } from './ui'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Upload from './pages/Upload'
+import Library from './pages/Library'
 import ReviewQueue from './pages/ReviewQueue'
 import Candidates from './pages/Candidates'
 import Recordings from './pages/Recordings'
@@ -26,6 +27,7 @@ const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 const navItems = [
   { to: '/', label: 'Resumen', end: true },
+  { to: '/library', label: 'Biblioteca' },
   { to: '/upload', label: 'Subir música' },
   { to: '/review', label: 'Cola de revisión' },
   { to: '/candidates', label: 'Duplicados' },
@@ -65,7 +67,7 @@ function Layout({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="mt-auto hidden border-t border-zinc-800 px-4 py-3 text-[11px] text-zinc-600 md:block">
-          Instancia privada · panel 0.1.0
+          Instancia privada · panel 0.5.0
         </div>
       </aside>
 
@@ -111,6 +113,14 @@ export default function App() {
             element={
               <Protected>
                 <Dashboard />
+              </Protected>
+            }
+          />
+          <Route
+            path="/library"
+            element={
+              <Protected>
+                <Library />
               </Protected>
             }
           />

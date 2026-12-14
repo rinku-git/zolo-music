@@ -44,6 +44,13 @@ export default function Dashboard() {
       {stats.data && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Artistas" value={stats.data.artists} />
+          <Link to="/library?missing=1" className="block transition hover:opacity-90">
+            <Stat
+              label="Artistas sin imagen"
+              value={stats.data.artists_missing_image}
+              hint="Añadir en la biblioteca →"
+            />
+          </Link>
           <Stat label="Ediciones" value={stats.data.releases} />
           <Stat label="Grabaciones" value={stats.data.recordings} />
           <Stat label="Archivos" value={stats.data.track_files} />

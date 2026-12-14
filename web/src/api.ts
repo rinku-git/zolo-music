@@ -30,6 +30,7 @@ interface TokenResponse {
 
 export interface Stats {
   artists: number
+  artists_missing_image: number
   releases: number
   recordings: number
   genres: number
@@ -118,6 +119,7 @@ export interface Artist {
   sort_name?: string
   release_count: number
   has_art: boolean
+  image_sha256?: string
 }
 
 export interface Release {
@@ -128,6 +130,10 @@ export interface Release {
   album_artist?: { id: string; name: string }
   track_count: number
   has_art: boolean
+}
+
+export interface ArtistDetail extends Artist {
+  releases: Release[]
 }
 
 export interface SessionInfo {
@@ -293,7 +299,7 @@ async function refresh(): Promise<boolean> {
 
 async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const headers = new Headers(init.headers)
-  if (init.body != null && !headers.has('Content-Type')) {
+  if (init.body != null && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
   if (current) headers.set('Authorization', `Bearer ${current.accessToken}`)
@@ -306,6 +312,20 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
   if (res.status === 204) return undefined as T
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
+}
+
+// requestBlob descarga una imagen autenticada. El panel la muestra con una
+// URL temporal porque <img> no puede enviar el Bearer del token.
+async function requestBlob(path: string, retry = true): Promise<Blob> {
+  const headers = new Headers()
+  if (current) headers.set('Authorization', `Bearer ${current.accessToken}`)
+
+  const res = await fetch(`${API_BASE}${path}`, { headers })
+  if (res.status === 401 && retry && current) {
+    if (await refresh()) return requestBlob(path, false)
+  }
+  if (!res.ok) throw await problem(res)
+  return res.blob()
 }
 
 export async function login(input: {
@@ -405,8 +425,21 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  artists: (params: { after?: string; limit?: number }) =>
+  artists: (params: { after?: string; limit?: number; q?: string; missing_image?: number }) =>
     request<{ artists: Artist[]; next_after?: string }>(`/v1/artists${query(params)}`),
+  artist: (id: string) => request<ArtistDetail>(`/v1/artists/${id}`),
+  artistArtBlob: (id: string, sha: string, variant: 'thumb' | 'full' = 'thumb') =>
+    requestBlob(`/v1/artists/${id}/art?variant=${variant}&v=${sha}`),
+  uploadArtistArt: (id: string, file: File) => {
+    const body = new FormData()
+    body.append('art', file)
+    return request<{ artist_id: string; sha256: string }>(`/v1/admin/artists/${id}/art`, {
+      method: 'POST',
+      body,
+    })
+  },
+  deleteArtistArt: (id: string) =>
+    request<void>(`/v1/admin/artists/${id}/art`, { method: 'DELETE' }),
   releases: (params: { after?: string; limit?: number; type?: string; artist_id?: string }) =>
     request<{ releases: Release[]; next_after?: string }>(`/v1/releases${query(params)}`),
 }

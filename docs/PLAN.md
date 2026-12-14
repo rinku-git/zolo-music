@@ -568,6 +568,9 @@ ediciones, `batches` y la UI React quedan para el siguiente corte.
 - Subida desde el panel: drag-and-drop de MP3, SHA-256 en el navegador, dedupe
   previo, `PUT` directo a B2 y registro en el catálogo con etiquetas y carátula
   extraídas en el servidor.
+- Biblioteca de artistas en el panel con búsqueda, filtro “sin imagen” y foto
+  propia: recorte cuadrado, variantes 320/1080 px en B2 y marcador de iniciales
+  cuando falta. La imagen de artista es siempre manual (sin proveedores).
 - El panel se compila con Vite y se embebe en el binario de Go (`/admin`), sin
   CORS para la API ni despliegue separado. El bucket necesita una regla CORS
   para la subida directa (`admin set-cors`).

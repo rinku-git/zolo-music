@@ -54,8 +54,10 @@ func (s *server) listArtists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, err := s.opts.Catalog.Artists(r.Context(), catalog.ListOptions{
-		After: r.URL.Query().Get("after"),
-		Limit: limit,
+		After:        r.URL.Query().Get("after"),
+		Limit:        limit,
+		Query:        r.URL.Query().Get("q"),
+		MissingImage: r.URL.Query().Get("missing_image") == "1" || r.URL.Query().Get("missing_image") == "true",
 	})
 	if err != nil {
 		s.writeCatalogError(w, "listar artistas", err)

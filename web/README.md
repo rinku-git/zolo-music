@@ -46,6 +46,9 @@ Si cambias la UI, vuelve a ejecutar `npm run build` y commitea `internal/webui/d
 ## Vistas
 
 - **Resumen**: contadores, almacenamiento y reconciliación manual.
+- **Biblioteca**: artistas con búsqueda, filtro “solo sin imagen” y ediciones;
+  permite subir o reemplazar la foto del artista y usa un marcador con iniciales
+  cuando no hay imagen.
 - **Subir música**: arrastrar o elegir MP3; SHA-256 en el navegador, subida directa a B2 y registro del catálogo en el servidor.
 - **Cola de revisión**: tags problemáticos, posiciones duplicadas y duraciones;
   permite corregir título de grabación/edición, año y tipo de edición.
@@ -65,6 +68,17 @@ Para que funcione en otro origen:
   `go run ./cmd/admin set-cors --origins https://tu-panel.example.com`
 - La CSP del panel autoriza el origen de `MUSICAPP_B2_ENDPOINT`; si cambias de
   endpoint, reconstruye el binario.
+
+## Imágenes de artista
+
+La foto se sube por multipart a `POST /v1/admin/artists/{id}/art` (máx. 10 MB,
+JPEG/PNG/WebP). El servidor recorta el centro en cuadrado, genera 320 y 1080 px
+y guarda ambas variantes en B2 bajo `art/artists/<id>/<sha>-<tamaño>.jpg`.
+`DELETE` vuelve al marcador de iniciales.
+
+El panel pide la imagen con `fetch` autenticado y la muestra con una URL `blob:`
+(por eso la CSP incluye `img-src blob:`); la respuesta lleva caché inmutable por
+sha. El bucket no necesita CORS para estas imágenes porque pasan por la API.
 
 ## Sesión
 

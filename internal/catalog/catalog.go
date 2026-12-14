@@ -5,6 +5,7 @@ package catalog
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -51,6 +52,7 @@ type Artist struct {
 	SortName     string `json:"sort_name,omitempty"`
 	ReleaseCount int    `json:"release_count"`
 	HasArt       bool   `json:"has_art"`
+	ImageSHA256  string `json:"image_sha256,omitempty"`
 	norm         string
 }
 
@@ -138,10 +140,12 @@ type SearchResults struct {
 
 // Options de listado.
 type ListOptions struct {
-	After    string
-	Limit    int
-	Type     string
-	ArtistID string
+	After        string
+	Limit        int
+	Type         string
+	ArtistID     string
+	Query        string
+	MissingImage bool
 }
 
 // SearchOptions configura una búsqueda.
@@ -200,12 +204,23 @@ func (s *Service) Artists(ctx context.Context, opts ListOptions) (ArtistPage, er
 				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
 				JOIN track_files tf ON tf.id = rtf.track_file_id
 				WHERE r.album_artist_id = a.id AND tf.art_key IS NOT NULL
-			), a.name_norm
+			), COALESCE(a.image_sha256, ''), a.name_norm
 		FROM artists a`
 	args := []any{}
+	where := []string{}
+	if key := normalize.Key(opts.Query); key != "" {
+		args = append(args, "%"+escapeLike(key)+"%")
+		where = append(where, fmt.Sprintf(`a.name_norm LIKE $%d ESCAPE '\'`, len(args)))
+	}
+	if opts.MissingImage {
+		where = append(where, `a.image_sha256 IS NULL`)
+	}
 	if cursor != nil {
-		sql += ` WHERE (a.name_norm, a.id) > ($1, $2)`
 		args = append(args, cursor[0], cursor[1])
+		where = append(where, fmt.Sprintf(`(a.name_norm, a.id) > ($%d, $%d)`, len(args)-1, len(args)))
+	}
+	if len(where) > 0 {
+		sql += ` WHERE ` + strings.Join(where, ` AND `)
 	}
 	sql += fmt.Sprintf(` ORDER BY a.name_norm, a.id LIMIT %d`, limit+1)
 
@@ -218,7 +233,7 @@ func (s *Service) Artists(ctx context.Context, opts ListOptions) (ArtistPage, er
 	page := ArtistPage{Artists: []Artist{}}
 	for rows.Next() {
 		var a Artist
-		if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.HasArt, &a.norm); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.HasArt, &a.ImageSHA256, &a.norm); err != nil {
 			return ArtistPage{}, err
 		}
 		page.Artists = append(page.Artists, a)
@@ -240,9 +255,9 @@ func (s *Service) artist(ctx context.Context, id string) (*Artist, error) {
 		SELECT a.id, a.name, COALESCE(a.sort_name, ''),
 			(SELECT count(*) FROM releases r
 			 WHERE r.album_artist_id = a.id AND r.deleted_at IS NULL),
-			a.name_norm
+			COALESCE(a.image_sha256, ''), a.name_norm
 		FROM artists a WHERE a.id = $1`, id).
-		Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.norm)
+		Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.ImageSHA256, &a.norm)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -269,6 +284,37 @@ func (s *Service) ArtistDetail(ctx context.Context, id string) (ArtistDetail, er
 		return ArtistDetail{}, err
 	}
 	return ArtistDetail{Artist: *a, Releases: releases}, nil
+}
+
+// ArtistImage es la imagen manual de un artista con sus variantes en B2.
+type ArtistImage struct {
+	SHA256   string            `json:"sha256"`
+	Variants map[string]string `json:"variants"`
+}
+
+// ArtistImage devuelve la imagen activa. ErrNotFound si el artista no tiene.
+func (s *Service) ArtistImage(ctx context.Context, id string) (ArtistImage, error) {
+	var out ArtistImage
+	var raw []byte
+	err := s.pool.QueryRow(ctx, `
+		SELECT COALESCE(image_sha256, ''), image_variants
+		FROM artists WHERE id = $1`, id).Scan(&out.SHA256, &raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ArtistImage{}, ErrNotFound
+	}
+	if err != nil {
+		return ArtistImage{}, err
+	}
+	if out.SHA256 == "" || len(raw) == 0 {
+		return ArtistImage{}, ErrNotFound
+	}
+	if err := json.Unmarshal(raw, &out.Variants); err != nil {
+		return ArtistImage{}, err
+	}
+	if out.Variants["thumb"] == "" || out.Variants["full"] == "" {
+		return ArtistImage{}, ErrNotFound
+	}
+	return out, nil
 }
 
 func (s *Service) releasesByArtist(ctx context.Context, artistID string, limit int) ([]Release, error) {
@@ -558,7 +604,7 @@ func (s *Service) Search(ctx context.Context, opts SearchOptions) (SearchResults
 			SELECT a.id, a.name, COALESCE(a.sort_name, ''),
 				(SELECT count(*) FROM releases r
 				 WHERE r.album_artist_id = a.id AND r.deleted_at IS NULL),
-				a.name_norm
+				COALESCE(a.image_sha256, ''), a.name_norm
 			FROM artists a
 			WHERE a.name_norm LIKE $1 ESCAPE '\'
 			ORDER BY (a.name_norm = $2) DESC, (a.name_norm LIKE $3 ESCAPE '\') DESC,
@@ -569,7 +615,7 @@ func (s *Service) Search(ctx context.Context, opts SearchOptions) (SearchResults
 		}
 		for rows.Next() {
 			var a Artist
-			if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.norm); err != nil {
+			if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.ImageSHA256, &a.norm); err != nil {
 				rows.Close()
 				return SearchResults{}, err
 			}

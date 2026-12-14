@@ -43,14 +43,15 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // Stats resume el estado de la biblioteca.
 type Stats struct {
-	Artists           int64 `json:"artists"`
-	Releases          int64 `json:"releases"`
-	Recordings        int64 `json:"recordings"`
-	Genres            int64 `json:"genres"`
-	TrackFiles        int64 `json:"track_files"`
-	StorageBytes      int64 `json:"storage_bytes"`
-	ReviewOpen        int64 `json:"review_open"`
-	CandidatesPending int64 `json:"candidates_pending"`
+	Artists             int64 `json:"artists"`
+	ArtistsMissingImage int64 `json:"artists_missing_image"`
+	Releases            int64 `json:"releases"`
+	Recordings          int64 `json:"recordings"`
+	Genres              int64 `json:"genres"`
+	TrackFiles          int64 `json:"track_files"`
+	StorageBytes        int64 `json:"storage_bytes"`
+	ReviewOpen          int64 `json:"review_open"`
+	CandidatesPending   int64 `json:"candidates_pending"`
 }
 
 // Stats consulta los contadores principales.
@@ -59,6 +60,7 @@ func (s *Service) Stats(ctx context.Context) (Stats, error) {
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 			(SELECT count(*) FROM artists),
+			(SELECT count(*) FROM artists WHERE image_sha256 IS NULL),
 			(SELECT count(*) FROM releases WHERE deleted_at IS NULL),
 			(SELECT count(*) FROM recordings WHERE deleted_at IS NULL),
 			(SELECT count(*) FROM genres),
@@ -66,7 +68,7 @@ func (s *Service) Stats(ctx context.Context) (Stats, error) {
 			COALESCE((SELECT sum(size_bytes) FROM track_files), 0),
 			(SELECT count(*) FROM review_queue WHERE resolved_at IS NULL),
 			(SELECT count(*) FROM recording_candidates WHERE status = 'pending')
-	`).Scan(&out.Artists, &out.Releases, &out.Recordings, &out.Genres,
+	`).Scan(&out.Artists, &out.ArtistsMissingImage, &out.Releases, &out.Recordings, &out.Genres,
 		&out.TrackFiles, &out.StorageBytes, &out.ReviewOpen, &out.CandidatesPending)
 	return out, err
 }

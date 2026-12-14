@@ -39,6 +39,21 @@ func ReleaseArtKey(releaseID string, size int, ext string) string {
 	return "art/" + sanitizeSegment(releaseID) + "/" + itoa(size) + ext
 }
 
+// ArtistArtKey devuelve la clave inmutable de una variante de imagen de
+// artista. El sha permite cachear la respuesta indefinidamente.
+func ArtistArtKey(artistID, sha string, size int) string {
+	if size != ArtistArtThumb && size != ArtistArtFull {
+		size = ArtistArtThumb
+	}
+	return "art/artists/" + sanitizeSegment(artistID) + "/" + strings.ToLower(sha) + "-" + itoa(size) + ".jpg"
+}
+
+// Tamaños admitidos para la imagen de artista.
+const (
+	ArtistArtThumb = 320
+	ArtistArtFull  = 1080
+)
+
 func sanitizeSegment(s string) string {
 	s = strings.TrimSpace(s)
 	var b strings.Builder
