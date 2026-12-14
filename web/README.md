@@ -46,7 +46,8 @@ Si cambias la UI, vuelve a ejecutar `npm run build` y commitea `internal/webui/d
 ## Vistas
 
 - **Resumen**: contadores, almacenamiento y reconciliación manual.
-- **Biblioteca**: artistas con búsqueda, filtro “solo sin imagen” y ediciones;
+- **Biblioteca**: artistas con búsqueda, filtros “solo sin imagen” y “solo con
+  ediciones”, y ediciones del artista;
   permite subir o reemplazar la foto del artista y usa un marcador con iniciales
   cuando no hay imagen.
 - **Subir música**: arrastrar o elegir MP3; SHA-256 en el navegador, subida directa a B2 y registro del catálogo en el servidor.

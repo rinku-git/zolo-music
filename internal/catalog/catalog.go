@@ -146,6 +146,7 @@ type ListOptions struct {
 	ArtistID     string
 	Query        string
 	MissingImage bool
+	WithReleases bool
 }
 
 // SearchOptions configura una búsqueda.
@@ -214,6 +215,12 @@ func (s *Service) Artists(ctx context.Context, opts ListOptions) (ArtistPage, er
 	}
 	if opts.MissingImage {
 		where = append(where, `a.image_sha256 IS NULL`)
+	}
+	if opts.WithReleases {
+		where = append(where, `EXISTS (
+			SELECT 1 FROM releases r
+			WHERE r.album_artist_id = a.id AND r.deleted_at IS NULL
+		)`)
 	}
 	if cursor != nil {
 		args = append(args, cursor[0], cursor[1])

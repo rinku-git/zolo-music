@@ -167,7 +167,7 @@ POST   /v1/ingest/check         (admin)
 POST   /v1/ingest/presign       (admin)
 POST   /v1/ingest/complete      (admin)
 
-GET    /v1/artists?after=&limit=&q=&missing_image=1   (Bearer)
+GET    /v1/artists?after=&limit=&q=&missing_image=1&with_releases=1   (Bearer)
 GET    /v1/artists/{id}                        (Bearer)
 GET    /v1/artists/{id}/art?variant=thumb|full (Bearer)
 GET    /v1/releases?after=&limit=&type=&artist_id=  (Bearer)

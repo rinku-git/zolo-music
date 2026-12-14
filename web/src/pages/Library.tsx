@@ -260,20 +260,23 @@ export default function Library() {
   const [search, setSearch] = useState('')
   const debounced = useDebounced(search)
   const [missingOnly, setMissingOnly] = useState(params.get('missing') === '1')
+  const [releasesOnly, setReleasesOnly] = useState(params.get('releases') === '1')
   const [selected, setSelected] = useState<Artist | null>(null)
 
   useEffect(() => {
     const next = new URLSearchParams()
     if (missingOnly) next.set('missing', '1')
+    if (releasesOnly) next.set('releases', '1')
     setParams(next, { replace: true })
-  }, [missingOnly, setParams])
+  }, [missingOnly, releasesOnly, setParams])
 
   const artistsQuery = useInfiniteQuery({
-    queryKey: ['artists', debounced, missingOnly],
+    queryKey: ['artists', debounced, missingOnly, releasesOnly],
     queryFn: ({ pageParam }) =>
       api.artists({
         q: debounced.trim() || undefined,
         missing_image: missingOnly ? 1 : undefined,
+        with_releases: releasesOnly ? 1 : undefined,
         after: pageParam || undefined,
         limit: PAGE_SIZE,
       }),
@@ -315,12 +318,22 @@ export default function Library() {
             />
             Solo sin imagen
           </label>
-          {(search || missingOnly) && (
+          <label className="inline-flex items-center gap-2 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-zinc-600 bg-zinc-950 accent-emerald-500"
+              checked={releasesOnly}
+              onChange={(event) => setReleasesOnly(event.target.checked)}
+            />
+            Solo con ediciones
+          </label>
+          {(search || missingOnly || releasesOnly) && (
             <Button
               variant="ghost"
               onClick={() => {
                 setSearch('')
                 setMissingOnly(false)
+                setReleasesOnly(false)
               }}
             >
               Limpiar filtros
@@ -335,7 +348,7 @@ export default function Library() {
 
       {!artistsQuery.isPending && artists.length === 0 && (
         <Empty>
-          {search || missingOnly
+          {search || missingOnly || releasesOnly
             ? 'No hay artistas que coincidan con el filtro.'
             : 'La biblioteca está vacía. Sube música para empezar.'}
         </Empty>

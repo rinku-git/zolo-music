@@ -27,7 +27,7 @@ import (
 )
 
 // appVersion identifica el build desplegado en /readyz y /v1/ping.
-const appVersion = "0.5.0-m2"
+const appVersion = "0.5.1-m2"
 
 // Pinger es lo mínimo que necesita readiness de la base de datos.
 type Pinger interface {

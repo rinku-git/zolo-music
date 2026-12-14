@@ -58,6 +58,7 @@ func (s *server) listArtists(w http.ResponseWriter, r *http.Request) {
 		Limit:        limit,
 		Query:        r.URL.Query().Get("q"),
 		MissingImage: r.URL.Query().Get("missing_image") == "1" || r.URL.Query().Get("missing_image") == "true",
+		WithReleases: r.URL.Query().Get("with_releases") == "1" || r.URL.Query().Get("with_releases") == "true",
 	})
 	if err != nil {
 		s.writeCatalogError(w, "listar artistas", err)

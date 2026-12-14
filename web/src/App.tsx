@@ -67,7 +67,7 @@ function Layout({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="mt-auto hidden border-t border-zinc-800 px-4 py-3 text-[11px] text-zinc-600 md:block">
-          Instancia privada · panel 0.5.0
+          Instancia privada · panel 0.5.1
         </div>
       </aside>
 

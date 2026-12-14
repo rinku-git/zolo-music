@@ -16,6 +16,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/storage"
 	"github.com/fredyaranmx/musicapp/pkg/manifest"
+	"github.com/fredyaranmx/musicapp/pkg/normalize"
 )
 
 // presignStore solo implementa lo que usa el catálogo; el resto no se llama.
@@ -121,6 +122,10 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Artista sin ediciones para comprobar el filtro with_releases. Se crea
+	// después de la búsqueda para no alterar sus resultados.
+	orphan := "IT Cat Orphan " + suffix
+
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -129,12 +134,12 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 				t.Logf("limpieza (%s): %v", sql, err)
 			}
 		}
-		for _, name := range []string{artist, artistB} {
+		for _, name := range []string{artist, artistB, orphan} {
 			exec(`DELETE FROM releases WHERE album_artist_id = (SELECT id FROM artists WHERE name = $1)`, name)
 		}
 		exec(`DELETE FROM track_files WHERE sha256 = ANY($1)`, []string{sha1, sha2, sha3})
 		exec(`DELETE FROM recordings WHERE title LIKE $1 OR title = $2`, "%"+suffix, "Otro tema B")
-		exec(`DELETE FROM artists WHERE name = ANY($1)`, []string{artist, artistB})
+		exec(`DELETE FROM artists WHERE name = ANY($1)`, []string{artist, artistB, orphan})
 		exec(`DELETE FROM genres WHERE name = $1`, genre)
 	}()
 
@@ -158,6 +163,36 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 	}
 
 	artistID := search.Artists[0].ID
+
+	// El filtro with_releases excluye al artista sin ediciones.
+	if _, err := p.Exec(ctx,
+		`INSERT INTO artists (name, name_norm) VALUES ($1, $2)`,
+		orphan, normalize.Key(orphan)); err != nil {
+		t.Fatalf("crear artista sin ediciones: %v", err)
+	}
+	rr = doJSON(t, h, http.MethodGet, "/v1/artists?q="+urlQuery(suffix), login.AccessToken, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("artistas sin filtro = %d: %s", rr.Code, rr.Body.String())
+	}
+	var allArtists catalog.ArtistPage
+	if err := json.Unmarshal(rr.Body.Bytes(), &allArtists); err != nil {
+		t.Fatal(err)
+	}
+	if len(allArtists.Artists) != 2 {
+		t.Fatalf("artistas con sufijo = %d: %+v", len(allArtists.Artists), allArtists.Artists)
+	}
+	rr = doJSON(t, h, http.MethodGet,
+		"/v1/artists?q="+urlQuery(suffix)+"&with_releases=1", login.AccessToken, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("artistas con ediciones = %d: %s", rr.Code, rr.Body.String())
+	}
+	var withReleases catalog.ArtistPage
+	if err := json.Unmarshal(rr.Body.Bytes(), &withReleases); err != nil {
+		t.Fatal(err)
+	}
+	if len(withReleases.Artists) != 1 || withReleases.Artists[0].ID != artistID {
+		t.Fatalf("filtro with_releases = %+v", withReleases.Artists)
+	}
 
 	// Paginación por cursor.
 	rr = doJSON(t, h, http.MethodGet, "/v1/artists?limit=1", login.AccessToken, nil)

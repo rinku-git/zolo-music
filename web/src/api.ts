@@ -425,8 +425,13 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  artists: (params: { after?: string; limit?: number; q?: string; missing_image?: number }) =>
-    request<{ artists: Artist[]; next_after?: string }>(`/v1/artists${query(params)}`),
+  artists: (params: {
+    after?: string
+    limit?: number
+    q?: string
+    missing_image?: number
+    with_releases?: number
+  }) => request<{ artists: Artist[]; next_after?: string }>(`/v1/artists${query(params)}`),
   artist: (id: string) => request<ArtistDetail>(`/v1/artists/${id}`),
   artistArtBlob: (id: string, sha: string, variant: 'thumb' | 'full' = 'thumb') =>
     requestBlob(`/v1/artists/${id}/art?variant=${variant}&v=${sha}`),
