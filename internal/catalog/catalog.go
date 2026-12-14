@@ -53,6 +53,7 @@ type Artist struct {
 	ReleaseCount int    `json:"release_count"`
 	HasArt       bool   `json:"has_art"`
 	ImageSHA256  string `json:"image_sha256,omitempty"`
+	ArtURL       string `json:"art_url,omitempty"`
 	norm         string
 }
 
@@ -71,6 +72,7 @@ type Release struct {
 	AlbumArtist *ArtistRef `json:"album_artist,omitempty"`
 	TrackCount  int        `json:"track_count"`
 	HasArt      bool       `json:"has_art"`
+	ArtURL      string     `json:"art_url,omitempty"`
 	norm        string
 }
 
@@ -583,6 +585,35 @@ func (s *Service) ArtKey(ctx context.Context, releaseID string) (string, error) 
 		return "", ErrNotFound
 	}
 	return key, err
+}
+
+// ArtKeys resuelve en una sola consulta la carátula principal de varias
+// ediciones, para no firmar una URL por cada fila del listado.
+func (s *Service) ArtKeys(ctx context.Context, releaseIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(releaseIDs))
+	if len(releaseIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT ON (rt.release_id) rt.release_id, tf.art_key
+		FROM release_tracks rt
+		JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+		JOIN track_files tf ON tf.id = rtf.track_file_id
+		WHERE rt.release_id = ANY($1) AND tf.art_key IS NOT NULL
+		ORDER BY rt.release_id, rtf.is_primary DESC,
+			rt.disc_no NULLS FIRST, rt.track_no NULLS FIRST`, releaseIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, key string
+		if err := rows.Scan(&id, &key); err != nil {
+			return nil, err
+		}
+		out[id] = key
+	}
+	return out, rows.Err()
 }
 
 // Search busca artistas, ediciones y grabaciones por texto.

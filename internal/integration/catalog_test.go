@@ -122,6 +122,17 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Arte de prueba: una carátula de edición y una foto de artista para
+	// comprobar que las URLs firmadas viajan en los listados.
+	artKey := "art/it/" + suffix + "/600.jpg"
+	if _, err := p.Exec(ctx, `UPDATE track_files SET art_key = $1 WHERE sha256 = $2`, artKey, sha1); err != nil {
+		t.Fatalf("art_key de prueba: %v", err)
+	}
+	imageSHA := strings.Repeat("9", 64)
+	if _, err := p.Exec(ctx, `UPDATE artists SET image_sha256 = $1 WHERE name = $2`, imageSHA, artist); err != nil {
+		t.Fatalf("imagen de artista de prueba: %v", err)
+	}
+
 	// Artista sin ediciones para comprobar el filtro with_releases. Se crea
 	// después de la búsqueda para no alterar sus resultados.
 	orphan := "IT Cat Orphan " + suffix
@@ -160,6 +171,18 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 	}
 	if len(search.Recordings) != 2 {
 		t.Errorf("grabaciones = %d: %+v", len(search.Recordings), search.Recordings)
+	}
+	if len(search.Artists) == 1 && !strings.Contains(search.Artists[0].ArtURL, "-320.jpg") {
+		t.Errorf("art_url de artista en búsqueda = %q", search.Artists[0].ArtURL)
+	}
+	foundArt := false
+	for _, rel := range search.Releases {
+		if strings.Contains(rel.ArtURL, artKey) {
+			foundArt = true
+		}
+	}
+	if !foundArt {
+		t.Errorf("art_url de edición en búsqueda: %+v", search.Releases)
 	}
 
 	artistID := search.Artists[0].ID
@@ -223,6 +246,14 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 	if len(ad.Releases) != 2 {
 		t.Errorf("releases del artista = %d", len(ad.Releases))
 	}
+	if !strings.Contains(ad.Artist.ArtURL, "-320.jpg") {
+		t.Errorf("art_url del artista = %q", ad.Artist.ArtURL)
+	}
+	for _, rel := range ad.Releases {
+		if rel.ID == res1.ReleaseID && !strings.Contains(rel.ArtURL, artKey) {
+			t.Errorf("art_url de la edición = %q", rel.ArtURL)
+		}
+	}
 
 	// Filtro por tipo y artista.
 	rr = doJSON(t, h, http.MethodGet, "/v1/releases?type=album&artist_id="+artistID, login.AccessToken, nil)
@@ -235,6 +266,9 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 	}
 	if len(rp.Releases) != 1 || rp.Releases[0].ID != res1.ReleaseID {
 		t.Fatalf("releases = %+v", rp.Releases)
+	}
+	if !strings.Contains(rp.Releases[0].ArtURL, artKey) {
+		t.Errorf("art_url en listado = %q", rp.Releases[0].ArtURL)
 	}
 
 	// Detalle del álbum con sus dos pistas.
@@ -251,6 +285,9 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 	}
 	if len(rd.Tracks[0].Artists) == 0 || rd.Tracks[0].Artists[0] != artist {
 		t.Errorf("artistas de pista = %v", rd.Tracks[0].Artists)
+	}
+	if !strings.Contains(rd.ArtURL, artKey) {
+		t.Errorf("art_url del detalle = %q", rd.ArtURL)
 	}
 
 	// La grabación aparece en el álbum y en el single.

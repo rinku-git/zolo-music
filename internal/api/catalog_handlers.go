@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/fredyaranmx/musicapp/internal/catalog"
+	"github.com/fredyaranmx/musicapp/internal/storage"
 )
 
 const (
@@ -37,6 +39,59 @@ func (s *server) catalogReady(w http.ResponseWriter) bool {
 		return false
 	}
 	return true
+}
+
+// attachArtistArts firma las miniaturas con una URL directa para clientes que
+// no pueden enviar Authorization al nodo Image (Roku, TV, etc.).
+func (s *server) attachArtistArts(ctx context.Context, artists []catalog.Artist) {
+	if s.opts.Storage == nil {
+		return
+	}
+	for i := range artists {
+		if artists[i].ImageSHA256 == "" {
+			continue
+		}
+		key := storage.ArtistArtKey(artists[i].ID, artists[i].ImageSHA256, storage.ArtistArtThumb)
+		url, err := s.opts.Storage.PresignGet(ctx, key, presignArtTTL)
+		if err != nil {
+			s.log.Error("firmar imagen de artista", "artist", artists[i].ID, "error", err)
+			continue
+		}
+		artists[i].ArtURL = url
+	}
+}
+
+// attachReleaseArts firma en lote las carátulas de las ediciones del listado.
+func (s *server) attachReleaseArts(ctx context.Context, releases []catalog.Release) {
+	if s.opts.Storage == nil || len(releases) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(releases))
+	for _, rel := range releases {
+		if rel.HasArt {
+			ids = append(ids, rel.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	keys, err := s.opts.Catalog.ArtKeys(ctx, ids)
+	if err != nil {
+		s.log.Error("buscar carátulas de edición", "error", err)
+		return
+	}
+	for i := range releases {
+		key := keys[releases[i].ID]
+		if key == "" {
+			continue
+		}
+		url, err := s.opts.Storage.PresignGet(ctx, key, presignArtTTL)
+		if err != nil {
+			s.log.Error("firmar carátula de edición", "release", releases[i].ID, "error", err)
+			continue
+		}
+		releases[i].ArtURL = url
+	}
 }
 
 // listLimit lee ?limit. Devuelve false si el valor es inválido.
@@ -72,6 +127,7 @@ func (s *server) listArtists(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "listar artistas", err)
 		return
 	}
+	s.attachArtistArts(r.Context(), page.Artists)
 	writeJSON(w, http.StatusOK, page)
 }
 
@@ -85,6 +141,10 @@ func (s *server) getArtist(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "obtener artista", err)
 		return
 	}
+	artists := []catalog.Artist{artist.Artist}
+	s.attachArtistArts(r.Context(), artists)
+	artist.Artist = artists[0]
+	s.attachReleaseArts(r.Context(), artist.Releases)
 	writeJSON(w, http.StatusOK, artist)
 }
 
@@ -113,6 +173,7 @@ func (s *server) listReleases(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "listar ediciones", err)
 		return
 	}
+	s.attachReleaseArts(r.Context(), page.Releases)
 	writeJSON(w, http.StatusOK, page)
 }
 
@@ -125,6 +186,9 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "obtener edición", err)
 		return
 	}
+	rels := []catalog.Release{release.Release}
+	s.attachReleaseArts(r.Context(), rels)
+	release.Release = rels[0]
 	writeJSON(w, http.StatusOK, release)
 }
 
@@ -241,6 +305,8 @@ func (s *server) searchCatalog(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "buscar", err)
 		return
 	}
+	s.attachArtistArts(r.Context(), results.Artists)
+	s.attachReleaseArts(r.Context(), results.Releases)
 	writeJSON(w, http.StatusOK, results)
 }
 

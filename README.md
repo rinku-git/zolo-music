@@ -179,6 +179,11 @@ GET    /v1/recordings/{id}/playback → JSON url (Bearer)
 GET    /v1/recordings/{id}/download → 302      (Bearer)
 GET    /v1/search?q=&type=&limit=              (Bearer)
 
+Los artistas y ediciones incluyen `art_url`, una URL firmada de B2 (TTL 60
+min) para clientes que no pueden mandar `Authorization` a un nodo de imagen
+(Roku, TV). Los endpoints `/art` siguen existiendo: el de artista sirve la
+imagen con caché inmutable y el de edición redirige a B2.
+
 GET    /admin/  → panel React embebido (público, exige login)
 ```
 
