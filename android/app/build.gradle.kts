@@ -19,8 +19,8 @@ android {
         applicationId = "com.zolo.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-m4"
+        versionCode = 4
+        versionName = "0.4.0-m4"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         vectorDrawables { useSupportLibrary = true }
     }
@@ -89,6 +89,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.media3.datasource)
+    implementation(libs.media3.database)
     implementation(libs.media3.common)
 
     implementation(libs.coil.compose)

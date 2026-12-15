@@ -35,6 +35,7 @@ interface ZoloApi {
     suspend fun releases(
         @Query("limit") limit: Int,
         @Query("after") after: String?,
+        @Query("sort") sort: String? = null,
     ): ReleasePageDto
 
     @GET("v1/releases/{id}")

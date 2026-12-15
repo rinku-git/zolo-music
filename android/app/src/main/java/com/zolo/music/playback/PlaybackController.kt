@@ -12,6 +12,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.zolo.music.data.RecentRepository
+import com.zolo.music.data.RecentTrack
 import com.zolo.music.data.api.ReleaseDetailDto
 import com.zolo.music.data.api.ReleaseTrackDto
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,6 +62,7 @@ data class PlaybackUiState(
 @Singleton
 class PlaybackController @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val recents: RecentRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlaybackUiState())
@@ -75,6 +78,10 @@ class PlaybackController @Inject constructor(
             refresh(player)
         }
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            mediaItem?.let { recordRecent(it) }
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             _state.update {
                 it.copy(
@@ -83,6 +90,24 @@ class PlaybackController @Inject constructor(
                     error = error.message ?: "No se pudo reproducir la pista.",
                 )
             }
+        }
+    }
+
+    /** Guarda la pista en el historial local que alimenta la pantalla de inicio. */
+    private fun recordRecent(mediaItem: MediaItem) {
+        val metadata = mediaItem.mediaMetadata
+        val title = metadata.title?.toString().orEmpty()
+        if (mediaItem.mediaId.isBlank() || title.isBlank()) return
+        scope.launch {
+            recents.record(
+                RecentTrack(
+                    id = mediaItem.mediaId,
+                    title = title,
+                    artist = metadata.artist?.toString(),
+                    artUrl = metadata.artworkUri?.toString(),
+                    playedAtMs = System.currentTimeMillis(),
+                ),
+            )
         }
     }
 

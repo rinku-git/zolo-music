@@ -4,17 +4,21 @@ Cliente móvil de **música pura** para la instancia privada. Comparte la API co
 el panel y con el canal Roku. La UI usa Compose + Material 3, el tema es grafito
 `#0A0A0A` con oro `#FFD700` y el wordmark sale de `logo.png`.
 
-Estado: **MVP de streaming** en `0.3.0-m4`. Incluye login, artistas y ediciones
-paginados, detalle de artista/edición, búsqueda de artistas/ediciones/pistas,
-cola reproducible, favoritos, listas propias y reproducción en background con
-Media3 y renovación de URLs firmadas de B2. Todavía no incluye Room, Paging 3 ni
-descargas offline (siguiente incremento de M4).
+Estado: **MVP de streaming + offline** en `0.4.0-m4`, en pleno rediseño de
+UI. Incluye login, inicio con “Escuchado recientemente” y “Recién agregados”,
+mini player, detalle de artista/edición, búsqueda de artistas/ediciones/pistas,
+cola reproducible, favoritos, listas propias, reproducción en background con
+Media3, renovación de URLs firmadas de B2 y descargas de pistas para escuchar
+sin conexión (`DownloadService` + `SimpleCache`). Las pestañas Buscar,
+Biblioteca y Ajustes muestran por ahora un placeholder; su UI anterior sigue en
+el código para reconstruirla una por una. Todavía no incluye Room ni Paging 3.
 
 ## Stack
 
 - Kotlin 2.0.21 · Jetpack Compose · Material 3
 - Hilt (KSP) · Retrofit + kotlinx.serialization
-- Media3 1.5.1 (`ExoPlayer` + `MediaSessionService`)
+- Media3 1.5.1 (`ExoPlayer`, `MediaSessionService`, `DownloadService`) +
+  `media3-database`
 - Coil 3 · DataStore Preferences
 - `minSdk 26` · `targetSdk 35` · JDK 17
 
@@ -71,16 +75,20 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 ```text
 Login (usuario/contraseña, TOTP si la cuenta lo exige)
-  └─ Biblioteca: Artistas | Ediciones | Favoritos | Listas
-       ├─ Buscar: artistas, ediciones y pistas → agregar a favoritos/lista
-       ├─ Artista → ediciones
+  └─ Inicio: Escuchado recientemente | Recién agregados
        ├─ Edición → pistas
-       ├─ Lista → pistas de la lista
        └─ MiniPlayer → Reproduciendo (Media3) → Cola
+     Buscar · Biblioteca · Ajustes (en construcción)
 ```
 
+- **Inicio** muestra el historial local de pistas (DataStore, máximo 12) y las
+  ediciones dadas de alta más recientemente (`sort=newest`). Tocar una edición
+  abre su detalle; tocar una reciente reproduce el historial desde esa pista.
+  El avatar abre el menú con **Cerrar sesión**; la campana avisa que todavía no
+  hay notificaciones.
 - **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
-- El mini-player aparece sobre la navegación cuando hay una pista activa.
+- El mini-player aparece sobre la navegación cuando hay una pista activa, con
+  pausa/reanudar, siguiente, cola y toque para abrir el reproductor completo.
 - Las pistas sin archivo (`has_file=false`) se muestran deshabilitadas.
 - **Buscar** filtra con 350 ms de espera y sin resultados vacíos; tocar una
   pista encola el resto de resultados de esa búsqueda. El icono de la fila abre
@@ -89,6 +97,9 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   como cola y el corazón de la fila la quita.
 - **Listas** permite crear listas, abrirlas, renombrarlas, borrarlas y quitar
   pistas. Una lista se reproduce completa desde su cabecera.
+- **Descargas** muestra el progreso, el tamaño total y las pistas disponibles
+  sin conexión; permite pausar/reanudar la cola, reproducirlas y borrarlas. El
+  icono de descarga también aparece en favoritos, listas, búsqueda y ediciones.
 - **Cola** muestra el orden actual, permite saltar a una pista y vaciarla. Vive
   en el `MediaSessionService` mientras el proceso siga vivo.
 
@@ -117,6 +128,16 @@ Bearer a B2.
 3. `RefreshingDataSource` envuelve `ResolvingDataSource`. Si B2 responde
    `401/403` a mitad de pista, invalida la URL y reintenta el mismo `DataSpec`
    (mismo `Range`), como exige `docs/PLAN.md` §12.4.
+4. `PlaybackService` pasa por `CacheDataSource` sobre el `SimpleCache` de las
+   descargas. Si la pista está descargada, suena sin pedir URL firmada; el
+   streaming normal no escribe en ese caché (solo lo llenan las descargas).
+
+Las descargas usan `DownloadManager` + `SimpleCache` con
+`NoOpCacheEvictor`; el audio vive en `filesDir/downloads` y el índice de
+descargas en SQLite vía `media3-database`. `ZoloDownloadService` es un servicio
+en primer plano con notificación de progreso, así que siguen al bloquear el
+teléfono o salir de la app. La clave de caché de descarga coincide con la de
+reproducción (`zolo://recording/{id}`).
 
 El `MediaSessionService` mantiene la reproducción en background, la notificación
 y los controles de auriculares/Bluetooth. Para Android 13+ se pide el permiso de
@@ -133,20 +154,24 @@ android/
 │  │  ├─ AuthInterceptor / TokenAuthenticator
 │  │  ├─ CatalogRepository
 │  │  ├─ LibraryRepository # favoritos y listas
+│  │  ├─ OfflineRepository # índice de descargas y estado para Compose
+│  │  ├─ RecentRepository  # historial local (DataStore)
 │  │  └─ TokenStore      # DataStore
 │  ├─ playback/
 │  │  ├─ PlaybackService      # MediaSessionService + ExoPlayer
+│  │  ├─ ZoloDownloadService  # DownloadService en primer plano
 │  │  ├─ PlaybackController   # MediaController y estado para Compose
 │  │  ├─ PlaybackUrlProvider  # playback JSON + caché
 │  │  └─ PlaybackDataSource   # ResolvingDataSource + reintento 401/403
 │  ├─ ui/
-│  │  ├─ LoginScreen, LibraryScreen, SearchScreen, ArtistScreen,
-│  │  │  ReleaseScreen, PlayerScreen, QueueScreen, PlaylistScreen,
+│  │  ├─ HomeScreen, LoginScreen, PlaceholderScreen, Brand
+│  │  ├─ LibraryScreen, SearchScreen, ArtistScreen, ReleaseScreen,
+│  │  │  PlayerScreen, QueueScreen, PlaylistScreen,
 │  │  │  LibraryCollections (Favoritos/Listas)
 │  │  ├─ AddToPlaylistSheet   # favorito + lista desde búsqueda
 │  │  ├─ Components.kt        # top bar, portada, mini-player, footer
-│  │  └─ viewmodel/           # Hilt ViewModels (search, library, playlist…)
-│  └─ di/NetworkModule.kt
+│  │  └─ viewmodel/           # Hilt ViewModels (home, search, library, playlist…)
+│  └─ di/NetworkModule.kt, OfflineModule.kt
 └─ gradle/libs.versions.toml
 ```
 
@@ -158,7 +183,7 @@ POST /v1/auth/refresh
 POST /v1/auth/logout
 GET  /v1/artists?limit=50&with_releases=1[&after=...]
 GET  /v1/artists/{id}
-GET  /v1/releases?limit=50[&after=...]
+GET  /v1/releases?limit=50[&after=...][&sort=newest]
 GET  /v1/releases/{id}
 GET  /v1/search?q=&limit=50
 GET  /v1/recordings/{id}/playback
@@ -178,8 +203,19 @@ DELETE /v1/playlists/{id}/items/{itemId}
 
 - Sin Room/Paging 3: la paginación es por cursor en memoria; al reiniciar se
   vuelve a pedir la primera página.
-- Sin descargas offline (siguiente incremento de M4). Favoritos y listas
-  requieren conexión; no hay caché local.
+- Descargas solo por pista: no hay acción para bajar una lista completa; en la
+  cabecera de una edición sí hay un botón para descargar todas sus pistas.
+  Tampoco hay selector WiFi-only ni `Scheduler` para reintentar al recuperar
+  red. La pausa se mantiene mientras el proceso sigue vivo; al reabrir la app,
+  las descargas pendientes se reanudan solas.
+- “Escuchado recientemente” es un historial local por dispositivo (DataStore);
+  no se sincroniza entre dispositivos ni existe endpoint de historial en la API.
+- Las notificaciones del icono de campana todavía no existen y las pestañas
+  Buscar, Biblioteca y Ajustes están en construcción.
+- Las descargas no se cifran y viven en el almacenamiento privado de la app;
+  no hay límite ni expulsión automática (`NoOpCacheEvictor`): se borran a mano.
+- Favoritos y listas siguen requiriendo conexión; no hay caché local de la
+  biblioteca.
 - La cola no se guarda entre reinicios: si el proceso muere, se pierde.
 - Las pistas que vienen de la búsqueda se reproducen sin carátula porque el
   endpoint de búsqueda no devuelve `art_url` por grabación. En favoritos y
@@ -204,7 +240,13 @@ DELETE /v1/playlists/{id}/items/{itemId}
    comprueba que aparece en **Favoritos**. Agrega la misma pista a una lista
    nueva y ábrela desde **Listas**.
 6. Renombra la lista, quita una pista, reproduce la lista y bórrala.
-7. Abre la cola desde el reproductor y salta a otra pista.
-8. Bloquea el teléfono: la reproducción debe seguir con notificación.
-9. Deja una pista pausada más de 60 min y reanuda: el reintento firmado debe
-   renovar la URL sin cortar el audio.
+7. Pulsa el icono de descarga en una pista de **Favoritos** o de una edición;
+   comprueba la notificación de progreso y que aparece en **Descargas** con su
+   tamaño. Repite con la descarga de una edición completa.
+8. Activa modo avión, abre **Descargas** y reproduce una pista descargada: debe
+   sonar sin red. Después quítala y verifica que desaparece y libera espacio.
+9. Abre la cola desde el reproductor y salta a otra pista.
+10. Bloquea el teléfono: la reproducción y las descargas en curso deben seguir
+    con notificación.
+11. Deja una pista pausada más de 60 min y reanuda: el reintento firmado debe
+    renovar la URL sin cortar el audio.

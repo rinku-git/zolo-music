@@ -38,6 +38,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zolo.music.data.DownloadItemUi
+import com.zolo.music.data.OfflineUiState
+import com.zolo.music.data.api.RecordingSummaryDto
+import com.zolo.music.ui.viewmodel.DownloadsViewModel
 import com.zolo.music.ui.viewmodel.PlaylistItemUi
 import com.zolo.music.ui.viewmodel.PlaylistUiState
 import com.zolo.music.ui.viewmodel.PlaylistViewModel
@@ -46,8 +50,10 @@ import com.zolo.music.ui.viewmodel.PlaylistViewModel
 fun PlaylistScreen(
     onBack: () -> Unit,
     viewModel: PlaylistViewModel = hiltViewModel(),
+    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
     var showRename by rememberSaveable { mutableStateOf(false) }
     var showDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -77,9 +83,12 @@ fun PlaylistScreen(
                 ErrorBox(state.error.orEmpty(), viewModel::load)
             else -> PlaylistContent(
                 state = state,
+                downloadState = downloadsState,
                 onPlay = viewModel::play,
                 onPlayAll = viewModel::playAll,
                 onRemove = viewModel::removeItem,
+                onDownload = downloadsViewModel::download,
+                onRemoveDownload = { downloadsViewModel.remove(it.recordingId) },
             )
         }
     }
@@ -123,9 +132,12 @@ fun PlaylistScreen(
 @Composable
 private fun PlaylistContent(
     state: PlaylistUiState,
+    downloadState: OfflineUiState,
     onPlay: (Int) -> Unit,
     onPlayAll: () -> Unit,
     onRemove: (PlaylistItemUi) -> Unit,
+    onDownload: (RecordingSummaryDto) -> Unit,
+    onRemoveDownload: (DownloadItemUi) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -175,10 +187,18 @@ private fun PlaylistContent(
             items = state.items,
             key = { _, item -> item.id },
         ) { index, item ->
+            val download = downloadState.itemFor(item.recording.id)
             RecordingRow(
                 recording = item.recording,
                 onClick = { onPlay(index) },
                 trailing = {
+                    if (item.recording.hasFile) {
+                        DownloadButton(
+                            item = download,
+                            onDownload = { onDownload(item.recording) },
+                            onRemove = { download?.let(onRemoveDownload) },
+                        )
+                    }
                     IconButton(onClick = { onRemove(item) }) {
                         Icon(
                             imageVector = Icons.Filled.RemoveCircleOutline,

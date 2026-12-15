@@ -52,7 +52,7 @@ El valor no es "otro Spotify", es lo contrario:
 | Usuarios | 6–15, biblioteca compartida para todos los autenticados |
 | Roles | `admin` y `listener` (solo dos en v1) |
 | Formato de audio | MP3 original, sin transcodificar |
-| Offline | Sí, descarga por álbum/lista (Media3) |
+| Offline | Sí, descarga por pista o edición completa (Media3) |
 | Cliente | Android (Kotlin) para móvil; Roku (BrightScript/SceneGraph) para TV; sin capa compartida |
 | Ingesta | CLI `musicapp-sync` en la máquina del admin, reanudable |
 | Backend | Go + PostgreSQL, Fly.io (`api` + `worker`), River para jobs |
@@ -453,7 +453,7 @@ GET    /v1/me
 GET    /v1/library/delta?since=          # cursor + tombstones
 GET    /v1/artists?after=&limit=
 GET    /v1/artists/{id}                  # incluye álbumes, singles/EPs y apariciones
-GET    /v1/releases?after=&limit=&type=album|single|ep|compilation
+GET    /v1/releases?after=&limit=&type=album|single|ep|compilation&sort=title|newest
 GET    /v1/releases/{id}                 # con sus release_tracks
 GET    /v1/recordings/{id}               # grabación + "aparece en" (ediciones)
 GET    /v1/recordings/{id}/stream        # → 302 a URL firmada (TTL 15 min)
@@ -616,17 +616,19 @@ cuando el catálogo lo exija.
 ### 12.2 Pantallas
 
 ```
-Biblioteca:  Álbumes | Recientes | Artistas A–Z | Géneros
-Artista:     Álbumes → Pistas
-Álbum:       pistas, carátula, año, sello
-Búsqueda:    artistas / álbumes / pistas
-Listas:      propias + destacadas (crear, añadir/quitar pistas)
-Cola:        reordenable, guardar como lista
-Favoritos
-Descargas:   tamaño total, gestionar
+Inicio:      Escuchado recientemente | Recién agregados
+Artista:     ediciones → pistas
+Edición:     pistas, carátula, año, sello
+Cola:        orden actual, saltar, vaciar
+Buscar:      en construcción
+Biblioteca:  en construcción (favoritos, listas y descargas ya existen en código)
+Ajustes:     en construcción
 ```
 
-Sin "Inicio personalizado", sin "Para ti", sin "Descubre".
+El inicio combina el historial local de reproducción (DataStore, por
+dispositivo) con las últimas ediciones publicadas (`/v1/releases?sort=newest`).
+Las pestañas se reconstruyen una por una; el rediseño actual cubre inicio,
+mini player y navegación inferior.
 
 ### 12.3 Sincronización
 
@@ -670,14 +672,30 @@ DELETE /v1/playlists/{id}/items/{itemId}
   el selector de lista se abre desde el icono de la fila en la búsqueda.
 - Añadir pistas a una lista desde una edición o desde la cola queda pendiente.
 
-### 12.6 Offline
+### 12.6 Offline (implementado)
 
-- `DownloadHelper` por track; cola en `DownloadManager`.
-- Almacenamiento en `SimpleCache` (`NoOpCacheEvictor`): lo descargado no se evicta solo.
-- Descarga **calidad original** (sin transcodificar).
-- Gestión: tamaño total, borrar por álbum/lista, borrar todo.
-- Descargas sobreviven reinicios; reconciliación al abrir la app.
-- WiFi-only configurable.
+- Descarga por pista desde favoritos, listas, búsqueda y ediciones; botón
+  "Descargar" para todas las pistas con archivo de una edición.
+- `DownloadManager` de Media3 con índice SQLite (`media3-database`) y cola
+  persistente en `SimpleCache` (`NoOpCacheEvictor`): lo descargado no se evicta
+  solo.
+- Descarga **calidad original** (sin transcodificar) mediante
+  `ProgressiveDownloader` con `MimeTypes.AUDIO_MPEG`.
+- `ZoloDownloadService` corre en primer plano (`dataSync`) con notificación de
+  progreso, así que las descargas siguen al salir de la app o bloquear el
+  teléfono.
+- La reproducción usa `CacheDataSource` sobre el mismo `SimpleCache`: una pista
+  descargada suena sin red y sin volver a firmar URL. La clave de caché es
+  `zolo://recording/{id}` en ambos caminos.
+- Pestaña **Descargas** en la biblioteca: progreso, tamaño total, pausar /
+  reanudar la cola, reintentar, reproducir y borrar por pista o todo.
+- Al reabrir la app, las descargas pendientes se reanudan solas; la pausa
+  manual dura mientras el proceso está vivo.
+
+Pendiente: `DownloadHelper` para selección de pistas en HLS/DASH si algún día
+hay transcodificación, descarga de listas completas desde la biblioteca,
+selector WiFi-only, `Scheduler` para reintentar al recuperar red y métricas de
+almacenamiento.
 
 ### 12.7 Roku (Zolo)
 
@@ -766,7 +784,8 @@ genre_numeric.mp3
 | **Roku Zolo** | Login, artistas, ediciones, pistas y reproducción streaming (MVP) | implementado; validar en hardware |
 | **M3** | Android: login, biblioteca paginada, reproducción background, `ResolvingDataSource` | 2–3 sem |
 | **M4a** | Favoritos y listas (API + Android) | implementado |
-| **M4b** | Offline (Media3), pulido, métricas | 2 sem |
+| **M4b** | Offline (Media3), pulido, métricas | offline implementado; faltan métricas |
+| **M4c** | Rediseño de UI: inicio con dos rieles, mini player y navegación inferior | en curso; Buscar/Biblioteca/Ajustes pendientes |
 
 **Total: ~10 semanas a tiempo parcial.**
 

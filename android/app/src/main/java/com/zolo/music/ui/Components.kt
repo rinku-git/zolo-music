@@ -14,11 +14,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,7 +40,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,10 +51,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.zolo.music.data.DownloadItemUi
 import com.zolo.music.data.api.ArtistDto
 import com.zolo.music.data.api.RecordingSummaryDto
 import com.zolo.music.data.api.ReleaseDto
 import com.zolo.music.playback.PlaybackUiState
+import com.zolo.music.ui.theme.ZoloGold
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -382,31 +393,37 @@ fun MiniPlayer(
     state: PlaybackUiState,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onQueue: () -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF141414),
+        shadowElevation = 10.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .height(66.dp)
                 .clickable(onClick = onOpen)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CoverArt(
                 url = state.artUrl,
                 name = state.title ?: "Zolo",
-                size = 48.dp,
-                corner = 6.dp,
+                size = 46.dp,
+                corner = 10.dp,
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = state.title ?: "Sin reproducción",
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -418,22 +435,116 @@ fun MiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onToggle) {
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(ZoloGold)
+                    .clickable(onClick = onToggle)
+                    .semantics {
+                        contentDescription = if (state.isPlaying) "Pausa" else "Reproducir"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 if (state.isBuffering) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = Color.Black,
                     )
                 } else {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (state.isPlaying) "Pausa" else "Reproducir",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = Color.Black,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
+            IconButton(onClick = onNext) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = "Siguiente",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            IconButton(onClick = onQueue) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                    contentDescription = "Cola de reproducción",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+    }
+}
+
+/**
+ * Botón compacto de descarga para filas de pista. Cambia según el estado:
+ * descargar, progreso/cancelar, reintentar o quitar.
+ */
+@Composable
+fun DownloadButton(
+    item: DownloadItemUi?,
+    onDownload: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val compact = modifier.size(40.dp)
+    when {
+        item == null -> IconButton(onClick = onDownload, modifier = compact) {
+            Icon(
+                imageVector = Icons.Filled.Download,
+                contentDescription = "Descargar",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        item.isCompleted -> IconButton(onClick = onRemove, modifier = compact) {
+            Icon(
+                imageVector = Icons.Filled.DownloadDone,
+                contentDescription = "Quitar descarga",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+
+        item.isActive || item.isRemoving -> IconButton(
+            onClick = onRemove,
+            modifier = compact.semantics { contentDescription = "Cancelar descarga" },
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+
+        item.isFailed || item.isStopped -> IconButton(onClick = onDownload, modifier = compact) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = "Reintentar descarga",
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        else -> IconButton(onClick = onDownload, modifier = compact) {
+            Icon(
+                imageVector = Icons.Filled.Download,
+                contentDescription = "Descargar",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val megabytes = bytes / 1_048_576.0
+    return if (megabytes >= 1024) {
+        String.format(Locale.US, "%.1f GB", megabytes / 1024)
+    } else {
+        String.format(Locale.US, "%.1f MB", megabytes)
     }
 }
 

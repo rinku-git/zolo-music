@@ -1,6 +1,7 @@
 package com.zolo.music.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,7 +37,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zolo.music.data.DownloadItemUi
+import com.zolo.music.data.OfflineUiState
 import com.zolo.music.data.api.RecordingSummaryDto
+import com.zolo.music.ui.viewmodel.DownloadsViewModel
 import com.zolo.music.ui.viewmodel.PlaylistPickerViewModel
 import com.zolo.music.ui.viewmodel.SearchUiState
 import com.zolo.music.ui.viewmodel.SearchViewModel
@@ -48,9 +52,11 @@ fun SearchScreen(
     onReleaseClick: (String) -> Unit,
     viewModel: SearchViewModel = hiltViewModel(),
     pickerViewModel: PlaylistPickerViewModel = hiltViewModel(),
+    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
+    val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     var focusRequested by rememberSaveable { mutableStateOf(false) }
@@ -112,11 +118,14 @@ fun SearchScreen(
 
         SearchResults(
             state = state,
+            downloadState = downloadsState,
             onRetry = viewModel::retry,
             onArtistClick = onArtistClick,
             onReleaseClick = onReleaseClick,
             onRecordingClick = viewModel::playRecording,
             onAddToPlaylist = pickerViewModel::open,
+            onDownload = downloadsViewModel::download,
+            onRemoveDownload = { downloadsViewModel.remove(it.recordingId) },
         )
     }
 }
@@ -124,11 +133,14 @@ fun SearchScreen(
 @Composable
 private fun SearchResults(
     state: SearchUiState,
+    downloadState: OfflineUiState,
     onRetry: () -> Unit,
     onArtistClick: (String) -> Unit,
     onReleaseClick: (String) -> Unit,
     onRecordingClick: (Int) -> Unit,
     onAddToPlaylist: (RecordingSummaryDto) -> Unit,
+    onDownload: (RecordingSummaryDto) -> Unit,
+    onRemoveDownload: (DownloadItemUi) -> Unit,
 ) {
     when {
         state.query.isBlank() ->
@@ -159,16 +171,26 @@ private fun SearchResults(
                     items = state.recordings,
                     key = { _, recording -> "recording-${recording.id}" },
                 ) { index, recording ->
+                    val download = downloadState.itemFor(recording.id)
                     RecordingRow(
                         recording = recording,
                         onClick = { onRecordingClick(index) },
                         trailing = {
-                            IconButton(onClick = { onAddToPlaylist(recording) }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                    contentDescription = "Agregar a lista",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
+                            Row {
+                                if (recording.hasFile) {
+                                    DownloadButton(
+                                        item = download,
+                                        onDownload = { onDownload(recording) },
+                                        onRemove = { download?.let(onRemoveDownload) },
+                                    )
+                                }
+                                IconButton(onClick = { onAddToPlaylist(recording) }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                        contentDescription = "Agregar a lista",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         },
                     )

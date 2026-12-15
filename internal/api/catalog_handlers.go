@@ -163,11 +163,17 @@ func (s *server) listReleases(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusBadRequest, "invalid_type", "tipo de edición inválido")
 		return
 	}
+	sort := strings.TrimSpace(q.Get("sort"))
+	if sort != "" && sort != "title" && sort != "newest" {
+		writeProblem(w, http.StatusBadRequest, "invalid_sort", "orden inválido: usa title o newest")
+		return
+	}
 	page, err := s.opts.Catalog.Releases(r.Context(), catalog.ListOptions{
 		After:    q.Get("after"),
 		Limit:    limit,
 		Type:     releaseType,
 		ArtistID: strings.TrimSpace(q.Get("artist_id")),
+		Sort:     sort,
 	})
 	if err != nil {
 		s.writeCatalogError(w, "listar ediciones", err)

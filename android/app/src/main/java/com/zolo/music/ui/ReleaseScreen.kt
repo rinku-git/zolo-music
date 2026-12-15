@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,8 +30,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zolo.music.data.DownloadItemUi
+import com.zolo.music.data.DownloadTrack
+import com.zolo.music.data.OfflineUiState
 import com.zolo.music.data.api.ReleaseDetailDto
 import com.zolo.music.data.api.ReleaseTrackDto
+import com.zolo.music.ui.viewmodel.DownloadsViewModel
 import com.zolo.music.ui.viewmodel.ReleaseViewModel
 
 @Composable
@@ -37,8 +43,10 @@ fun ReleaseScreen(
     onBack: () -> Unit,
     onArtistClick: (String) -> Unit,
     viewModel: ReleaseViewModel = hiltViewModel(),
+    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         ZoloTopBar(
@@ -52,9 +60,12 @@ fun ReleaseScreen(
             state.release == null -> EmptyState("No se encontró la edición.")
             else -> ReleaseContent(
                 release = state.release!!,
+                downloadState = downloadsState,
                 onPlay = viewModel::play,
                 onPlayAll = viewModel::playAll,
                 onArtistClick = onArtistClick,
+                onDownload = downloadsViewModel::download,
+                onRemoveDownload = { downloadsViewModel.remove(it.recordingId) },
             )
         }
     }
@@ -63,10 +74,16 @@ fun ReleaseScreen(
 @Composable
 private fun ReleaseContent(
     release: ReleaseDetailDto,
+    downloadState: OfflineUiState,
     onPlay: (Int) -> Unit,
     onPlayAll: () -> Unit,
     onArtistClick: (String) -> Unit,
+    onDownload: (DownloadTrack) -> Unit,
+    onRemoveDownload: (DownloadItemUi) -> Unit,
 ) {
+    val downloadable = release.tracks
+        .filter { it.hasFile && it.recordingId.isNotBlank() }
+        .map { it.toDownloadTrack(release) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
@@ -122,17 +139,34 @@ private fun ReleaseContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.size(8.dp))
-                    Button(
-                        onClick = onPlayAll,
-                        enabled = release.tracks.any { it.hasFile },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Reproducir")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = onPlayAll,
+                            enabled = release.tracks.any { it.hasFile },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Reproducir")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { downloadable.forEach(onDownload) },
+                            enabled = downloadable.any {
+                                downloadState.itemFor(it.recordingId)?.isCompleted != true
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Descargar")
+                        }
                     }
                 }
             }
@@ -147,10 +181,26 @@ private fun ReleaseContent(
             items = release.tracks,
             key = { _, track -> track.id },
         ) { index, track ->
+            val download = downloadState.itemFor(track.recordingId)
             TrackRow(
                 track = track,
                 index = index,
+                download = download,
                 onClick = { onPlay(index) },
+                onDownload = {
+                    onDownload(
+                        DownloadTrack(
+                            recordingId = track.recordingId,
+                            title = track.title,
+                            artist = track.artists.joinToString(", ").ifBlank {
+                                release.albumArtist?.name.orEmpty()
+                            }.takeIf { it.isNotBlank() },
+                            artUrl = release.artUrl,
+                            durationMs = track.durationMs?.toLong(),
+                        ),
+                    )
+                },
+                onRemoveDownload = { download?.let(onRemoveDownload) },
             )
         }
     }
@@ -160,7 +210,10 @@ private fun ReleaseContent(
 private fun TrackRow(
     track: ReleaseTrackDto,
     index: Int,
+    download: DownloadItemUi?,
     onClick: () -> Unit,
+    onDownload: () -> Unit,
+    onRemoveDownload: () -> Unit,
 ) {
     val enabled = track.hasFile
     Row(
@@ -205,6 +258,13 @@ private fun TrackRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.width(10.dp))
+        if (enabled) {
+            DownloadButton(
+                item = download,
+                onDownload = onDownload,
+                onRemove = onRemoveDownload,
+            )
+        }
         Icon(
             imageVector = Icons.Filled.PlayArrow,
             contentDescription = null,
@@ -216,3 +276,14 @@ private fun TrackRow(
         )
     }
 }
+
+private fun ReleaseTrackDto.toDownloadTrack(release: ReleaseDetailDto): DownloadTrack =
+    DownloadTrack(
+        recordingId = recordingId,
+        title = title,
+        artist = artists.joinToString(", ").ifBlank {
+            release.albumArtist?.name.orEmpty()
+        }.takeIf { it.isNotBlank() },
+        artUrl = release.artUrl,
+        durationMs = durationMs?.toLong(),
+    )

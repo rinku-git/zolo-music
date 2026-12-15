@@ -34,6 +34,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zolo.music.data.SessionUser
 import com.zolo.music.ui.viewmodel.ArtistsViewModel
+import com.zolo.music.ui.viewmodel.DownloadsViewModel
 import com.zolo.music.ui.viewmodel.LibraryViewModel
 import com.zolo.music.ui.viewmodel.ReleasesViewModel
 
@@ -46,14 +47,17 @@ fun LibraryScreen(
     onReleaseClick: (String) -> Unit,
     onPlaylistClick: (String) -> Unit,
     libraryViewModel: LibraryViewModel = hiltViewModel(),
+    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val libraryState by libraryViewModel.state.collectAsStateWithLifecycle()
+    val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(tab) {
         when (tab) {
             2 -> libraryViewModel.loadFavorites(force = true)
             3 -> libraryViewModel.loadPlaylists(force = true)
+            4 -> downloadsViewModel.refresh()
         }
     }
 
@@ -94,6 +98,11 @@ fun LibraryScreen(
                 onClick = { tab = 3 },
                 text = { Text("Listas") },
             )
+            Tab(
+                selected = tab == 4,
+                onClick = { tab = 4 },
+                text = { Text("Descargas") },
+            )
         }
 
         when (tab) {
@@ -107,17 +116,31 @@ fun LibraryScreen(
             )
             2 -> FavoritesTab(
                 state = libraryState,
+                downloadState = downloadsState,
                 onRefresh = { libraryViewModel.loadFavorites(force = true) },
                 onPlay = libraryViewModel::playFavorite,
                 onRemove = libraryViewModel::removeFavorite,
+                onDownload = downloadsViewModel::download,
+                onRemoveDownload = { downloadsViewModel.remove(it.recordingId) },
                 modifier = Modifier.weight(1f),
             )
-            else -> PlaylistsTab(
+            3 -> PlaylistsTab(
                 state = libraryState,
                 onRefresh = { libraryViewModel.loadPlaylists(force = true) },
                 onCreate = libraryViewModel::createPlaylist,
                 onCreatedHandled = libraryViewModel::consumeCreatedPlaylist,
                 onOpen = onPlaylistClick,
+                modifier = Modifier.weight(1f),
+            )
+            else -> DownloadsTab(
+                state = downloadsState,
+                onPlay = downloadsViewModel::play,
+                onPlayAll = downloadsViewModel::playAll,
+                onRemove = { downloadsViewModel.remove(it.recordingId) },
+                onRetry = downloadsViewModel::retry,
+                onPause = downloadsViewModel::pause,
+                onResume = downloadsViewModel::resume,
+                onRemoveAll = downloadsViewModel::removeAll,
                 modifier = Modifier.weight(1f),
             )
         }

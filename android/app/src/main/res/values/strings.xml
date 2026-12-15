@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Zolo</string>
+    <string name="download_channel_name">Descargas</string>
+    <string name="download_channel_description">Descargas de pistas para escuchar sin conexión</string>
 </resources>

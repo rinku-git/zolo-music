@@ -7,18 +7,32 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -26,9 +40,13 @@ import androidx.navigation.compose.rememberNavController
 import com.zolo.music.R
 import com.zolo.music.data.SessionState
 import com.zolo.music.data.SessionUser
+import com.zolo.music.ui.theme.ZoloGold
+import com.zolo.music.ui.theme.ZoloMuted
 import com.zolo.music.ui.theme.ZoloTheme
 import com.zolo.music.ui.viewmodel.AuthViewModel
 import com.zolo.music.ui.viewmodel.PlayerViewModel
+
+private val TopLevelRoutes = setOf("home", "search", "library", "settings")
 
 @Composable
 fun ZoloRoot(authViewModel: AuthViewModel = hiltViewModel()) {
@@ -78,29 +96,28 @@ private fun MainNavigation(
     val route = backStackEntry?.destination?.route
     val playback by playerViewModel.state.collectAsStateWithLifecycle()
 
-    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+    val showBottomBar = route == null || route in TopLevelRoutes
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding()),
+    ) {
         NavHost(
             navController = navController,
-            startDestination = "library",
+            startDestination = "home",
             modifier = Modifier.weight(1f),
         ) {
-            composable("library") {
-                LibraryScreen(
+            composable("home") {
+                HomeScreen(
                     user = user,
                     onLogout = onLogout,
-                    onSearch = { navController.navigate("search") },
-                    onArtistClick = { navController.navigate("artist/$it") },
-                    onReleaseClick = { navController.navigate("release/$it") },
-                    onPlaylistClick = { navController.navigate("playlist/$it") },
-                )
-            }
-            composable("search") {
-                SearchScreen(
-                    onBack = { navController.popBackStack() },
-                    onArtistClick = { navController.navigate("artist/$it") },
                     onReleaseClick = { navController.navigate("release/$it") },
                 )
             }
+            composable("search") { PlaceholderScreen("Buscar", Icons.Filled.Search) }
+            composable("library") { PlaceholderScreen("Biblioteca", Icons.Filled.LibraryMusic) }
+            composable("settings") { PlaceholderScreen("Ajustes", Icons.Filled.Settings) }
             composable("artist/{artistId}") {
                 ArtistScreen(
                     onBack = { navController.popBackStack() },
@@ -133,6 +150,58 @@ private fun MainNavigation(
                 state = playback,
                 onOpen = { navController.navigate("player") },
                 onToggle = playerViewModel::toggle,
+                onNext = playerViewModel::next,
+                onQueue = { navController.navigate("queue") },
+            )
+        }
+
+        if (showBottomBar) {
+            ZoloBottomBar(
+                currentRoute = route ?: "home",
+                onNavigate = { target ->
+                    navController.navigate(target) {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+            )
+        }
+    }
+}
+
+private data class BottomTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+)
+
+@Composable
+private fun ZoloBottomBar(currentRoute: String, onNavigate: (String) -> Unit) {
+    val tabs = listOf(
+        BottomTab("home", "Inicio", Icons.Filled.Home),
+        BottomTab("search", "Buscar", Icons.Filled.Search),
+        BottomTab("library", "Biblioteca", Icons.Filled.LibraryMusic),
+        BottomTab("settings", "Ajustes", Icons.Filled.Settings),
+    )
+    NavigationBar(
+        containerColor = Color(0xFF0C0C0C),
+        tonalElevation = 0.dp,
+    ) {
+        tabs.forEach { tab ->
+            val selected = currentRoute == tab.route
+            NavigationBarItem(
+                selected = selected,
+                onClick = { if (!selected) onNavigate(tab.route) },
+                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                label = { Text(tab.label, fontSize = 11.sp) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Color.Black,
+                    selectedTextColor = ZoloGold,
+                    indicatorColor = ZoloGold,
+                    unselectedIconColor = ZoloMuted.copy(alpha = 0.8f),
+                    unselectedTextColor = ZoloMuted.copy(alpha = 0.8f),
+                ),
             )
         }
     }

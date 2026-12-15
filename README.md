@@ -21,7 +21,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 | Cliente Roku — Zolo | 🟡 MVP implementado; falta probar en hardware |
 | Cliente Android — Zolo | 🟡 MVP de streaming en `android/`; falta validar en dispositivo |
 | M3 — Android MVP | 🟡 login, biblioteca paginada, búsqueda, cola, favoritos y listas; falta validar en dispositivo |
-| M4 — offline + pulido | 🚧 favoritos y listas implementados; faltan descargas offline y métricas |
+| M4 — offline + pulido | 🟡 offline y rediseño de inicio (dos rieles, mini player y navegación inferior) implementados; faltan métricas y validar en dispositivo |
 
 ### M1 disponible
 
@@ -202,7 +202,7 @@ POST   /v1/ingest/complete      (admin)
 GET    /v1/artists?after=&limit=&q=&missing_image=1&with_releases=1   (Bearer)
 GET    /v1/artists/{id}                        (Bearer)
 GET    /v1/artists/{id}/art?variant=thumb|full (Bearer)
-GET    /v1/releases?after=&limit=&type=&artist_id=  (Bearer)
+GET    /v1/releases?after=&limit=&type=&artist_id=&sort=title|newest  (Bearer)
 GET    /v1/releases/{id}                       (Bearer)
 GET    /v1/releases/{id}/art    → 302 a B2     (Bearer)
 GET    /v1/recordings/{id}                     (Bearer)
@@ -215,6 +215,10 @@ Los artistas y ediciones incluyen `art_url`, una URL firmada de B2 (TTL 60
 min) para clientes que no pueden mandar `Authorization` a un nodo de imagen
 (Roku, TV). Los endpoints `/art` siguen existiendo: el de artista sirve la
 imagen con caché inmutable y el de edición redirige a B2.
+
+`/v1/releases` ordena por título por defecto; `sort=newest` devuelve primero las
+ediciones dadas de alta más recientemente y no pagina (se usa para novedades del
+inicio).
 
 GET    /admin/  → panel React embebido (público, exige login)
 ```

@@ -271,6 +271,32 @@ func TestCatalogHTTPEndToEnd(t *testing.T) {
 		t.Errorf("art_url en listado = %q", rp.Releases[0].ArtURL)
 	}
 
+	// Novedades por fecha de alta, sin paginación.
+	if _, err := p.Exec(ctx,
+		`UPDATE releases SET created_at = now() - interval '2 days' WHERE id = $1`,
+		res1.ReleaseID); err != nil {
+		t.Fatalf("created_at de prueba: %v", err)
+	}
+	rr = doJSON(t, h, http.MethodGet,
+		"/v1/releases?artist_id="+artistID+"&sort=newest", login.AccessToken, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("novedades = %d: %s", rr.Code, rr.Body.String())
+	}
+	var newest catalog.ReleasePage
+	if err := json.Unmarshal(rr.Body.Bytes(), &newest); err != nil {
+		t.Fatal(err)
+	}
+	if len(newest.Releases) != 2 || newest.Releases[0].ID != resSingle.ReleaseID {
+		t.Fatalf("novedades = %+v", newest.Releases)
+	}
+	if newest.NextAfter != "" {
+		t.Errorf("next_after en novedades = %q", newest.NextAfter)
+	}
+	if rr = doJSON(t, h, http.MethodGet,
+		"/v1/releases?sort=reciente", login.AccessToken, nil); rr.Code != http.StatusBadRequest {
+		t.Errorf("sort inválido = %d: %s", rr.Code, rr.Body.String())
+	}
+
 	// Detalle del álbum con sus dos pistas.
 	rr = doJSON(t, h, http.MethodGet, "/v1/releases/"+res1.ReleaseID, login.AccessToken, nil)
 	if rr.Code != http.StatusOK {

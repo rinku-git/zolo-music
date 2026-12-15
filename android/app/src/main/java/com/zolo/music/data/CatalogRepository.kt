@@ -17,8 +17,8 @@ class CatalogRepository @Inject constructor(
     suspend fun artist(id: String) =
         apiCall(json) { api.artist(id) }
 
-    suspend fun releases(after: String?) =
-        apiCall(json) { api.releases(limit = 50, after = after) }
+    suspend fun releases(after: String?, sort: String? = null, limit: Int = 50) =
+        apiCall(json) { api.releases(limit = limit, after = after, sort = sort) }
 
     suspend fun release(id: String) =
         apiCall(json) { api.release(id) }

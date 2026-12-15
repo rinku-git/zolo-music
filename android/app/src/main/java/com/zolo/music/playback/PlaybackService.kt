@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -18,13 +19,16 @@ class PlaybackService : MediaSessionService() {
     @Inject
     lateinit var playbackUrls: PlaybackUrlProvider
 
+    @Inject
+    lateinit var downloadCache: SimpleCache
+
     private var mediaSession: MediaSession? = null
 
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(playbackDataSourceFactory(playbackUrls)),
+                DefaultMediaSourceFactory(playbackDataSourceFactory(playbackUrls, downloadCache)),
             )
             .setAudioAttributes(
                 AudioAttributes.Builder()

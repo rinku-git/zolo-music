@@ -8,6 +8,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.SimpleCache
 
 private const val SCHEME = "zolo"
 private const val HOST = "recording"
@@ -69,8 +71,9 @@ class RefreshingDataSource(
     override fun getResponseHeaders(): Map<String, List<String>> = delegate.responseHeaders
 }
 
+/** Fuente de red pura: resuelve `zolo://` a una URL firmada y renueva ante 401/403. */
 @UnstableApi
-fun playbackDataSourceFactory(urls: PlaybackUrlProvider): DataSource.Factory {
+fun networkDataSourceFactory(urls: PlaybackUrlProvider): DataSource.Factory {
     val http = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(15_000)
@@ -85,3 +88,18 @@ fun playbackDataSourceFactory(urls: PlaybackUrlProvider): DataSource.Factory {
             RefreshingDataSource(resolving.createDataSource(), urls)
     }
 }
+
+/**
+ * Reproducción con caché: si la pista ya se descargó, se lee del [SimpleCache] sin tocar la
+ * red. Las reproducciones en streaming no escriben en el caché; solo las descargas lo llenan.
+ */
+@UnstableApi
+fun playbackDataSourceFactory(
+    urls: PlaybackUrlProvider,
+    cache: SimpleCache,
+): DataSource.Factory =
+    CacheDataSource.Factory()
+        .setCache(cache)
+        .setUpstreamDataSourceFactory(networkDataSourceFactory(urls))
+        .setCacheWriteDataSinkFactory(null)
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)

@@ -16,13 +16,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -38,6 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.zolo.music.data.DownloadItemUi
+import com.zolo.music.data.DownloadStatus
+import com.zolo.music.data.OfflineUiState
 import com.zolo.music.data.api.PlaylistDto
 import com.zolo.music.data.api.RecordingSummaryDto
 import com.zolo.music.ui.viewmodel.LibraryUiState
@@ -45,9 +52,12 @@ import com.zolo.music.ui.viewmodel.LibraryUiState
 @Composable
 fun FavoritesTab(
     state: LibraryUiState,
+    downloadState: OfflineUiState,
     onRefresh: () -> Unit,
     onPlay: (Int) -> Unit,
     onRemove: (RecordingSummaryDto) -> Unit,
+    onDownload: (RecordingSummaryDto) -> Unit,
+    onRemoveDownload: (DownloadItemUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when {
@@ -76,10 +86,18 @@ fun FavoritesTab(
                 items = state.favorites,
                 key = { _, favorite -> favorite.id },
             ) { index, favorite ->
+                val download = downloadState.itemFor(favorite.id)
                 RecordingRow(
                     recording = favorite,
                     onClick = { onPlay(index) },
                     trailing = {
+                        if (favorite.hasFile) {
+                            DownloadButton(
+                                item = download,
+                                onDownload = { onDownload(favorite) },
+                                onRemove = { download?.let(onRemoveDownload) },
+                            )
+                        }
                         IconButton(onClick = { onRemove(favorite) }) {
                             Icon(
                                 imageVector = Icons.Filled.Favorite,
@@ -299,6 +317,257 @@ private fun CreatePlaylistDialog(
             TextButton(onClick = onDismiss, enabled = !creating) { Text("Cancelar") }
         },
     )
+}
+
+@Composable
+fun DownloadsTab(
+    state: OfflineUiState,
+    onPlay: (DownloadItemUi) -> Unit,
+    onPlayAll: () -> Unit,
+    onRemove: (DownloadItemUi) -> Unit,
+    onRetry: (DownloadItemUi) -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRemoveAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showClear by rememberSaveable { mutableStateOf(false) }
+    val pending = state.items.filterNot { it.isCompleted }
+    val completed = state.completed
+
+    Column(modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${completed.size} descargas · ${formatBytes(state.totalBytes)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (completed.isNotEmpty()) {
+                IconButton(onClick = onPlayAll) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "Reproducir descargas",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (state.hasPending) {
+                TextButton(onClick = if (state.paused) onResume else onPause) {
+                    Icon(
+                        imageVector = if (state.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (state.paused) "Reanudar" else "Pausar")
+                }
+            }
+            if (state.items.isNotEmpty()) {
+                IconButton(onClick = { showClear = true }) {
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Borrar todas")
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 8.dp),
+        ) {
+            if (state.items.isEmpty()) {
+                item {
+                    EmptyState(
+                        "Aún no hay descargas. Usa el icono de descarga en una pista de " +
+                            "favoritos, listas o una edición.",
+                    )
+                }
+            }
+            if (pending.isNotEmpty()) {
+                item { DownloadSectionHeader("En curso") }
+                items(items = pending, key = { "pending-${it.recordingId}" }) { item ->
+                    DownloadRow(
+                        item = item,
+                        onPlay = onPlay,
+                        onRemove = onRemove,
+                        onRetry = onRetry,
+                    )
+                }
+            }
+            if (completed.isNotEmpty()) {
+                item { DownloadSectionHeader("Disponibles sin conexión") }
+                items(items = completed, key = { "done-${it.recordingId}" }) { item ->
+                    DownloadRow(
+                        item = item,
+                        onPlay = onPlay,
+                        onRemove = onRemove,
+                        onRetry = onRetry,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showClear) {
+        AlertDialog(
+            onDismissRequest = { showClear = false },
+            title = { Text("Borrar descargas") },
+            text = {
+                Text(
+                    "Se eliminarán ${state.items.size} pistas de este dispositivo. " +
+                        "La biblioteca y tus listas no cambian.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveAll()
+                        showClear = false
+                    },
+                ) { Text("Borrar todo") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClear = false }) { Text("Cancelar") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DownloadSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun DownloadRow(
+    item: DownloadItemUi,
+    onPlay: (DownloadItemUi) -> Unit,
+    onRemove: (DownloadItemUi) -> Unit,
+    onRetry: (DownloadItemUi) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = item.isCompleted) { onPlay(item) }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArt(url = item.artUrl, name = item.title, size = 48.dp, corner = 6.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!item.artist.isNullOrBlank()) {
+                Text(
+                    text = item.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item.isCompleted) {
+                Text(
+                    text = listOfNotNull(
+                        formatBytes(item.sizeBytes()),
+                        item.durationMs?.takeIf { it > 0 }?.let(::formatDuration),
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Spacer(Modifier.height(4.dp))
+                if (item.isDownloading && item.percent > 0f) {
+                    LinearProgressIndicator(
+                        progress = { (item.percent / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    text = downloadStatusLabel(item),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        when {
+            item.isCompleted -> {
+                IconButton(onClick = { onPlay(item) }) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "Reproducir",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                IconButton(onClick = { onRemove(item) }) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = "Quitar descarga",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            item.isFailed || item.isStopped -> {
+                IconButton(onClick = { onRetry(item) }) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Reintentar",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                IconButton(onClick = { onRemove(item) }) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = "Quitar descarga",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            else -> IconButton(onClick = { onRemove(item) }) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteOutline,
+                    contentDescription = "Cancelar descarga",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun DownloadItemUi.sizeBytes(): Long =
+    if (contentLength > 0) contentLength else bytesDownloaded
+
+private fun downloadStatusLabel(item: DownloadItemUi): String = when (item.status) {
+    DownloadStatus.QUEUED -> "En cola"
+    DownloadStatus.STOPPED -> "Pausada"
+    DownloadStatus.DOWNLOADING -> "Descargando ${item.percent.toInt()}%"
+    DownloadStatus.COMPLETED -> "Descargada"
+    DownloadStatus.FAILED -> "Error de descarga"
+    DownloadStatus.REMOVING -> "Quitando…"
+    DownloadStatus.RESTARTING -> "Reintentando…"
+    DownloadStatus.UNKNOWN -> "Pendiente"
 }
 
 @Composable

@@ -147,6 +147,7 @@ type ListOptions struct {
 	Type         string
 	ArtistID     string
 	Query        string
+	Sort         string
 	MissingImage bool
 	WithReleases bool
 }
@@ -368,9 +369,19 @@ func scanReleases(rows pgx.Rows) ([]Release, error) {
 // Releases devuelve ediciones paginadas.
 func (s *Service) Releases(ctx context.Context, opts ListOptions) (ReleasePage, error) {
 	limit := clampLimit(opts.Limit)
-	cursor, ok := decodeCursor(opts.After)
-	if !ok {
-		return ReleasePage{}, ErrInvalidCursor
+	newest := opts.Sort == "newest"
+	var cursor []string
+	if newest {
+		// Novedades por fecha de alta: no hay cursor, se pide una sola página.
+		if opts.After != "" {
+			return ReleasePage{}, ErrInvalidCursor
+		}
+	} else {
+		var ok bool
+		cursor, ok = decodeCursor(opts.After)
+		if !ok {
+			return ReleasePage{}, ErrInvalidCursor
+		}
 	}
 
 	var where []string
@@ -391,6 +402,11 @@ func (s *Service) Releases(ctx context.Context, opts ListOptions) (ReleasePage, 
 	}
 	where = append(where, "r.deleted_at IS NULL")
 
+	order := "r.title_norm, r.id"
+	if newest {
+		order = "r.created_at DESC, r.id DESC"
+	}
+
 	sql := `
 		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
 			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
@@ -403,7 +419,7 @@ func (s *Service) Releases(ctx context.Context, opts ListOptions) (ReleasePage, 
 		FROM releases r
 		LEFT JOIN artists ar ON ar.id = r.album_artist_id
 		WHERE ` + strings.Join(where, " AND ") + `
-		ORDER BY r.title_norm, r.id
+		ORDER BY ` + order + `
 		LIMIT ` + fmt.Sprint(limit+1)
 	rows, err := s.pool.Query(ctx, sql, args...)
 	if err != nil {
@@ -419,7 +435,9 @@ func (s *Service) Releases(ctx context.Context, opts ListOptions) (ReleasePage, 
 	if len(list) > limit {
 		page.Releases = list[:limit]
 		last := page.Releases[limit-1]
-		page.NextAfter = encodeCursor(last.norm, last.ID)
+		if !newest {
+			page.NextAfter = encodeCursor(last.norm, last.ID)
+		}
 	}
 	return page, nil
 }
