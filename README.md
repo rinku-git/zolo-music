@@ -19,8 +19,9 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
 | M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin, panel React, subida a B2 e imágenes de artista |
 | Cliente Roku — Zolo | 🟡 MVP implementado; falta probar en hardware |
-| M3 — Android MVP | ⏳ pendiente |
-| M4 — offline + pulido | ⏳ pendiente |
+| Cliente Android — Zolo | 🟡 MVP de streaming en `android/`; falta validar en dispositivo |
+| M3 — Android MVP | 🟡 login, biblioteca paginada, búsqueda, cola, favoritos y listas; falta validar en dispositivo |
+| M4 — offline + pulido | 🚧 favoritos y listas implementados; faltan descargas offline y métricas |
 
 ### M1 disponible
 
@@ -148,6 +149,21 @@ powershell -ExecutionPolicy Bypass -File .\roku\tools\package.ps1
 El comando valida con BrighterScript y genera `roku/out/zolo-roku.zip` para
 sideload. El logo fuente es `logo.png`; las imágenes de marca se regeneran con
 `roku/tools/make-images.ps1`.
+
+### Cliente Android Zolo
+
+El MVP vive en [`android/`](android/README.md): Compose + Material 3, Hilt,
+Retrofit, Media3 y Coil. Compila con JDK 17 y Android SDK 35:
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleDebug
+```
+
+Por defecto usa staging; `-PzoloApiBaseUrl=http://10.0.2.2:8080/` apunta al
+backend local. Incluye login con TOTP condicional, artistas/ediciones paginados,
+búsqueda, cola reproducible, detalle de edición, reproducción en background y
+renovación de URLs firmadas.
 
 ### API
 

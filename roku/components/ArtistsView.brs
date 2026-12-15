@@ -3,13 +3,21 @@ sub init()
     m.grid = m.top.findNode("grid")
     m.countLabel = m.top.findNode("countLabel")
     m.status = m.top.findNode("status")
+    m.resumeButton = m.top.findNode("resumeButton")
+    m.searchButton = m.top.findNode("searchButton")
+    m.logoutButton = m.top.findNode("logoutButton")
     m.content = invalid
     m.artistList = []
+    m.logoutDialog = invalid
 
     m.grid.observeField("itemFocused", "onGridFocused")
     m.grid.observeField("itemSelected", "onGridSelected")
+    m.resumeButton.observeField("buttonSelected", "onResume")
+    m.searchButton.observeField("buttonSelected", "onSearch")
+    m.logoutButton.observeField("buttonSelected", "onLogout")
 
     m.top.loading = false
+    updateResume()
     updateStatus()
 end sub
 
@@ -19,6 +27,59 @@ end sub
 
 sub onStateChanged()
     updateStatus()
+end sub
+
+sub onResumeChanged()
+    updateResume()
+end sub
+
+sub onResume()
+    m.top.command = { type: "resume" }
+end sub
+
+sub onSearch()
+    m.top.command = { type: "openSearch" }
+end sub
+
+sub onLogout()
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    if dialog = invalid then
+        m.top.command = { type: "logout" }
+        return
+    end if
+
+    dialog.title = "Cerrar sesión"
+    dialog.message = "¿Quieres salir de esta cuenta en este Roku?"
+    dialog.buttons = ["Salir", "Cancelar"]
+
+    m.logoutDialog = dialog
+    dialog.observeField("buttonSelected", "onLogoutSelected")
+
+    scene = m.top.getScene()
+    if scene <> invalid then scene.dialog = dialog
+end sub
+
+sub onLogoutSelected()
+    dialog = m.logoutDialog
+    if dialog = invalid then return
+
+    choice = dialog.buttonSelected
+    m.logoutDialog = invalid
+
+    scene = m.top.getScene()
+    if scene <> invalid then scene.dialog = invalid
+
+    if choice = 0 then m.top.command = { type: "logout" }
+end sub
+
+sub updateResume()
+    if m.resumeButton = invalid then return
+
+    text = strVal(m.top.resumeText)
+    if text = "" then text = "Continuar reproducción"
+    if Len(text) > 38 then text = Left(text, 35) + "..."
+    m.resumeButton.text = text
+    m.resumeButton.visible = (m.top.hasResume = true)
 end sub
 
 sub onArtists()

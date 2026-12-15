@@ -27,10 +27,18 @@ sub init()
     m.currentRelease = invalid
     m.queue = invalid
     m.queueIndex = 0
+    m.playMode = "release"
+    m.pendingSeek = 0.0
+    m.applySeek = false
+    m.saveTicks = 0
     m.playerView = invalid
     m.artistsView = invalid
     m.loginView = invalid
+    m.searchView = invalid
+    m.searchQuery = ""
+    m.resumeLoading = false
     m.tokens = loadTokens()
+    m.resume = loadResume()
 
     if m.tokens.access_token <> "" then
         showArtists(true)
@@ -87,6 +95,7 @@ function popView() as boolean
     if m.stack.Count() <= 1 then return false
     entry = m.stack.pop()
     m.views.removeChild(entry.node)
+    if entry.name = "search" then m.searchView = invalid
     prev = m.stack[m.stack.Count() - 1]
     prev.node.visible = true
     m.navSeq = m.navSeq + 1
@@ -124,6 +133,7 @@ sub clearStack()
     m.artistsView = invalid
     m.playerView = invalid
     m.loginView = invalid
+    m.searchView = invalid
 end sub
 
 sub showLogin()
@@ -135,6 +145,8 @@ sub showLogin()
     m.currentRelease = invalid
     m.queue = invalid
     m.queueIndex = 0
+    m.searchQuery = ""
+    m.resumeLoading = false
     view = CreateObject("roSGNode", "LoginView")
     view.username = m.tokens.username
     m.loginView = view
@@ -146,6 +158,8 @@ sub showArtists(load as boolean)
     m.artistsLoading = false
     view = CreateObject("roSGNode", "ArtistsView")
     view.loading = load
+    view.hasResume = (m.resume <> invalid)
+    view.resumeText = resumeButtonText()
     m.artistsView = view
     pushView(view, "artists")
     if load then
@@ -238,12 +252,15 @@ sub handleResult(res as object)
         return
     end if
 
+    kind = ""
+    if res.meta <> invalid and res.meta.kind <> invalid then kind = res.meta.kind
+
+    ' El logout ya limpió la sesión local; el Worker solo revoca en servidor.
+    if kind = "logout" then return
+
     if res.tokens <> invalid then
         storeTokens(res.tokens.access_token, res.tokens.refresh_token, "")
     end if
-
-    kind = ""
-    if res.meta <> invalid and res.meta.kind <> invalid then kind = res.meta.kind
 
     if res.refresh_failed = true or (res.code = 401 and kind <> "login") then
         handleSessionExpired()
@@ -260,6 +277,10 @@ sub handleResult(res as object)
         handleRelease(res)
     else if kind = "playback" then
         handlePlayback(res)
+    else if kind = "search" then
+        handleSearch(res)
+    else if kind = "resume" then
+        handleResumeRelease(res)
     end if
 end sub
 

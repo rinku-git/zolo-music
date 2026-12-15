@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Zolo" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/zolo_graphite</item>
+        <item name="android:statusBarColor">@color/zolo_graphite</item>
+        <item name="android:navigationBarColor">@color/zolo_graphite</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">@color/zolo_gold</item>
+    </style>
+</resources>

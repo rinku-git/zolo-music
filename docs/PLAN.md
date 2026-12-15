@@ -4,7 +4,7 @@
 > Backend en Go · Panel admin en React · Cliente Android en Kotlin · Almacenamiento en Backblaze B2.
 
 **Estado:** diseño aprobado. Pendiente de iniciar M0.
-**Última actualización:** 2026-12-12
+**Última actualización:** 2026-12-14
 
 ---
 
@@ -465,6 +465,7 @@ GET    /v1/playlists
 POST   /v1/playlists
 GET    /v1/playlists/{id}
 PATCH  /v1/playlists/{id}
+DELETE /v1/playlists/{id}
 POST   /v1/playlists/{id}/items
 DELETE /v1/playlists/{id}/items/{itemId}
 
@@ -480,6 +481,10 @@ Implementado en M2: `artists`, `releases`, `recordings`, `stream`, `download`,
 `releases/{id}/art` y `search`, con autenticación Bearer, paginación por cursor
 y errores RFC 9457. La búsqueda usa `title_norm`/`name_norm` + `pg_trgm`
 mientras el worker de normalización rellena `search_vector`.
+
+Implementado en M4a: `favorites` y `playlists` por usuario, con aislamiento de
+propietario, validación de UUID y carátulas firmadas en lote para las
+grabaciones que no tienen arte propio.
 
 ### 9.2 Ingesta (CLI / admin)
 
@@ -615,7 +620,7 @@ Biblioteca:  Álbumes | Recientes | Artistas A–Z | Géneros
 Artista:     Álbumes → Pistas
 Álbum:       pistas, carátula, año, sello
 Búsqueda:    artistas / álbumes / pistas
-Listas:      propias + destacadas
+Listas:      propias + destacadas (crear, añadir/quitar pistas)
 Cola:        reordenable, guardar como lista
 Favoritos
 Descargas:   tamaño total, gestionar
@@ -641,7 +646,31 @@ ExoPlayer resuelve la URI **una vez** por `MediaItem` y reutiliza la URL en los 
 
 Esto va en M3 desde el primer día, no como parche.
 
-### 12.5 Offline
+### 12.5 Favoritos y listas (implementado)
+
+El backend expone la biblioteca por usuario en `internal/library`:
+
+```text
+GET    /v1/favorites
+PUT    /v1/favorites/{recordingId}      # idempotente
+DELETE /v1/favorites/{recordingId}
+GET    /v1/playlists
+POST   /v1/playlists                    # {title, description?}
+GET    /v1/playlists/{id}               # incluye items
+PATCH  /v1/playlists/{id}               # {title?, description?}
+DELETE /v1/playlists/{id}
+POST   /v1/playlists/{id}/items         # {recording_id}
+DELETE /v1/playlists/{id}/items/{itemId}
+```
+
+- Favoritos y listas apuntan a **grabaciones**, no a ediciones ni archivos.
+- Las listas son privadas: solo el propietario las ve y las modifica.
+- `art_url` se firma en lote desde la primera edición que contiene la grabación.
+- En Android viven en las pestañas **Favoritos** y **Listas** de la biblioteca;
+  el selector de lista se abre desde el icono de la fila en la búsqueda.
+- Añadir pistas a una lista desde una edición o desde la cola queda pendiente.
+
+### 12.6 Offline
 
 - `DownloadHelper` por track; cola en `DownloadManager`.
 - Almacenamiento en `SimpleCache` (`NoOpCacheEvictor`): lo descargado no se evicta solo.
@@ -650,7 +679,7 @@ Esto va en M3 desde el primer día, no como parche.
 - Descargas sobreviven reinicios; reconciliación al abrir la app.
 - WiFi-only configurable.
 
-### 12.6 Roku (Zolo)
+### 12.7 Roku (Zolo)
 
 MVP de TV en `roku/`:
 
@@ -736,7 +765,8 @@ genre_numeric.mp3
 | **M2** | `sync` reanudable, pipeline de normalización, admin de revisión y edición masiva | 2–3 sem |
 | **Roku Zolo** | Login, artistas, ediciones, pistas y reproducción streaming (MVP) | implementado; validar en hardware |
 | **M3** | Android: login, biblioteca paginada, reproducción background, `ResolvingDataSource` | 2–3 sem |
-| **M4** | Offline (Media3), listas, favoritos, pulido, métricas | 2 sem |
+| **M4a** | Favoritos y listas (API + Android) | implementado |
+| **M4b** | Offline (Media3), pulido, métricas | 2 sem |
 
 **Total: ~10 semanas a tiempo parcial.**
 

@@ -22,12 +22,13 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
+	"github.com/fredyaranmx/musicapp/internal/library"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
 	"github.com/fredyaranmx/musicapp/internal/storage"
 )
 
 // appVersion identifica el build desplegado en /readyz y /v1/ping.
-const appVersion = "0.5.3-m2"
+const appVersion = "0.6.0-m3"
 
 // Pinger es lo mínimo que necesita readiness de la base de datos.
 type Pinger interface {
@@ -59,6 +60,7 @@ type Options struct {
 	Storage   ObjectStore
 	Ingest    *ingest.Service
 	Catalog   *catalog.Service
+	Library   *library.Service
 	Admin     *admin.Service
 	Reconcile *reconcile.Service
 	// WebUI sirve el panel React en /admin. Si es nil se omite.
@@ -146,6 +148,18 @@ func (s *server) routes() http.Handler {
 			r.Get("/recordings/{id}/playback", s.recordingPlayback)
 			r.Get("/recordings/{id}/download", s.downloadRecording)
 			r.Get("/search", s.searchCatalog)
+
+			r.Get("/favorites", s.listFavorites)
+			r.Put("/favorites/{recordingId}", s.addFavorite)
+			r.Delete("/favorites/{recordingId}", s.removeFavorite)
+
+			r.Get("/playlists", s.listPlaylists)
+			r.Post("/playlists", s.createPlaylist)
+			r.Get("/playlists/{id}", s.getPlaylist)
+			r.Patch("/playlists/{id}", s.updatePlaylist)
+			r.Delete("/playlists/{id}", s.deletePlaylist)
+			r.Post("/playlists/{id}/items", s.addPlaylistItem)
+			r.Delete("/playlists/{id}/items/{itemId}", s.removePlaylistItem)
 		})
 	})
 

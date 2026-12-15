@@ -616,6 +616,35 @@ func (s *Service) ArtKeys(ctx context.Context, releaseIDs []string) (map[string]
 	return out, rows.Err()
 }
 
+// RecordingArtKeys resuelve la carátula principal de varias grabaciones a
+// partir de la primera edición que las contiene. Sirve para favoritos y listas.
+func (s *Service) RecordingArtKeys(ctx context.Context, recordingIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(recordingIDs))
+	if len(recordingIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT ON (rt.recording_id) rt.recording_id, tf.art_key
+		FROM release_tracks rt
+		JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+		JOIN track_files tf ON tf.id = rtf.track_file_id
+		WHERE rt.recording_id = ANY($1) AND tf.art_key IS NOT NULL
+		ORDER BY rt.recording_id, rtf.is_primary DESC,
+			rt.disc_no NULLS FIRST, rt.track_no NULLS FIRST`, recordingIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, key string
+		if err := rows.Scan(&id, &key); err != nil {
+			return nil, err
+		}
+		out[id] = key
+	}
+	return out, rows.Err()
+}
+
 // Search busca artistas, ediciones y grabaciones por texto.
 // escapeLike neutraliza los comodines de LIKE para buscar el texto literal.
 func escapeLike(s string) string {

@@ -1,10 +1,210 @@
-# Cliente Android
+# Zolo — cliente Android
 
-Llega en **M3**. Stack previsto:
+Cliente móvil de **música pura** para la instancia privada. Comparte la API con
+el panel y con el canal Roku. La UI usa Compose + Material 3, el tema es grafito
+`#0A0A0A` con oro `#FFD700` y el wordmark sale de `logo.png`.
 
-- Jetpack Compose + Material 3
-- Media3 (ExoPlayer + `MediaSessionService` + `DownloadService`)
-- Hilt, Retrofit + kotlinx.serialization, Room, Paging 3, Coil 3
-- `ResolvingDataSource` para refrescar URLs firmadas expiradas (crítico)
+Estado: **MVP de streaming** en `0.3.0-m4`. Incluye login, artistas y ediciones
+paginados, detalle de artista/edición, búsqueda de artistas/ediciones/pistas,
+cola reproducible, favoritos, listas propias y reproducción en background con
+Media3 y renovación de URLs firmadas de B2. Todavía no incluye Room, Paging 3 ni
+descargas offline (siguiente incremento de M4).
 
-Diseño completo: [`../docs/PLAN.md`](../docs/PLAN.md) §12.
+## Stack
+
+- Kotlin 2.0.21 · Jetpack Compose · Material 3
+- Hilt (KSP) · Retrofit + kotlinx.serialization
+- Media3 1.5.1 (`ExoPlayer` + `MediaSessionService`)
+- Coil 3 · DataStore Preferences
+- `minSdk 26` · `targetSdk 35` · JDK 17
+
+## Compilar
+
+Requisitos: JDK 17 o superior (probado con el JBR 21 de Android Studio) y
+Android SDK Platform 35 + Build-Tools 35.0.0.
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleDebug
+```
+
+Si `java` no está en el `PATH`, apunta `JAVA_HOME` al JBR de Android Studio o a
+otro JDK 17+:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew.bat :app:assembleDebug
+```
+
+Si el SDK no está en la ruta por defecto, crea `android/local.properties`
+(ignorado por git):
+
+```properties
+sdk.dir=C:/ruta/al/Android/Sdk
+```
+
+También sirve `ANDROID_HOME`/`ANDROID_SDK_ROOT`.
+
+La URL de la API se compila en `BuildConfig.API_BASE_URL`. Por defecto apunta a
+staging:
+
+```text
+https://musicapp-api-jf2c.onrender.com/
+```
+
+Para cambiarla:
+
+```powershell
+.\gradlew.bat :app:assembleDebug -PzoloApiBaseUrl=http://10.0.2.2:8080/
+```
+
+El manifiesto de `debug` permite HTTP en claro para desarrollo local; `release`
+solo permite HTTPS.
+
+Instalar en un dispositivo/emulador:
+
+```powershell
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+## Pantallas
+
+```text
+Login (usuario/contraseña, TOTP si la cuenta lo exige)
+  └─ Biblioteca: Artistas | Ediciones | Favoritos | Listas
+       ├─ Buscar: artistas, ediciones y pistas → agregar a favoritos/lista
+       ├─ Artista → ediciones
+       ├─ Edición → pistas
+       ├─ Lista → pistas de la lista
+       └─ MiniPlayer → Reproduciendo (Media3) → Cola
+```
+
+- **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
+- El mini-player aparece sobre la navegación cuando hay una pista activa.
+- Las pistas sin archivo (`has_file=false`) se muestran deshabilitadas.
+- **Buscar** filtra con 350 ms de espera y sin resultados vacíos; tocar una
+  pista encola el resto de resultados de esa búsqueda. El icono de la fila abre
+  un panel para marcar la pista como favorita o agregarla a una lista.
+- **Favoritos** lista las grabaciones marcadas; tocar una reproduce el resto
+  como cola y el corazón de la fila la quita.
+- **Listas** permite crear listas, abrirlas, renombrarlas, borrarlas y quitar
+  pistas. Una lista se reproduce completa desde su cabecera.
+- **Cola** muestra el orden actual, permite saltar a una pista y vaciarla. Vive
+  en el `MediaSessionService` mientras el proceso siga vivo.
+
+## Autenticación
+
+- `POST /v1/auth/login` con `username`, `password`, `totp_code` opcional,
+  `device_name` y `platform=android`.
+- Si la API responde `totp_required` o `invalid_totp`, la pantalla muestra el
+  campo TOTP y lo enfoca. Los administradores siempre lo necesitan.
+- Access token de 15 min; refresh rotativo. `AuthInterceptor` añade el Bearer y
+  `TokenAuthenticator` renueva una vez ante `401`, incluso para las peticiones
+  síncronas del reproductor.
+- Los tokens y el usuario se guardan en DataStore (`zolo_session`). Si el
+  refresh falla, se borran y la app vuelve al login.
+- **Pendiente de producción:** DataStore no cifra los tokens. Antes de salir de
+  la instancia de prueba hay que moverlos a Keystore/EncryptedDataStore.
+
+## Reproducción y URLs firmadas
+
+Media3 reproduce MP3 originales; no hay transcodificación. La app no manda el
+Bearer a B2.
+
+1. Cada pista se encola con URI interna `zolo://recording/{recording_id}`.
+2. `PlaybackUriResolver` pide `GET /v1/recordings/{id}/playback` y sustituye la
+   URI por la URL firmada (TTL 60 min).
+3. `RefreshingDataSource` envuelve `ResolvingDataSource`. Si B2 responde
+   `401/403` a mitad de pista, invalida la URL y reintenta el mismo `DataSpec`
+   (mismo `Range`), como exige `docs/PLAN.md` §12.4.
+
+El `MediaSessionService` mantiene la reproducción en background, la notificación
+y los controles de auriculares/Bluetooth. Para Android 13+ se pide el permiso de
+notificaciones al abrir la app.
+
+## Estructura
+
+```text
+android/
+├─ app/src/main/java/com/zolo/music/
+│  ├─ data/
+│  │  ├─ api/            # DTOs y ZoloApi (Retrofit)
+│  │  ├─ AuthRepository  # login, restore, logout
+│  │  ├─ AuthInterceptor / TokenAuthenticator
+│  │  ├─ CatalogRepository
+│  │  ├─ LibraryRepository # favoritos y listas
+│  │  └─ TokenStore      # DataStore
+│  ├─ playback/
+│  │  ├─ PlaybackService      # MediaSessionService + ExoPlayer
+│  │  ├─ PlaybackController   # MediaController y estado para Compose
+│  │  ├─ PlaybackUrlProvider  # playback JSON + caché
+│  │  └─ PlaybackDataSource   # ResolvingDataSource + reintento 401/403
+│  ├─ ui/
+│  │  ├─ LoginScreen, LibraryScreen, SearchScreen, ArtistScreen,
+│  │  │  ReleaseScreen, PlayerScreen, QueueScreen, PlaylistScreen,
+│  │  │  LibraryCollections (Favoritos/Listas)
+│  │  ├─ AddToPlaylistSheet   # favorito + lista desde búsqueda
+│  │  ├─ Components.kt        # top bar, portada, mini-player, footer
+│  │  └─ viewmodel/           # Hilt ViewModels (search, library, playlist…)
+│  └─ di/NetworkModule.kt
+└─ gradle/libs.versions.toml
+```
+
+## API usada
+
+```text
+POST /v1/auth/login
+POST /v1/auth/refresh
+POST /v1/auth/logout
+GET  /v1/artists?limit=50&with_releases=1[&after=...]
+GET  /v1/artists/{id}
+GET  /v1/releases?limit=50[&after=...]
+GET  /v1/releases/{id}
+GET  /v1/search?q=&limit=50
+GET  /v1/recordings/{id}/playback
+GET  /v1/favorites
+PUT  /v1/favorites/{recordingId}
+DELETE /v1/favorites/{recordingId}
+GET  /v1/playlists
+POST /v1/playlists
+GET  /v1/playlists/{id}
+PATCH /v1/playlists/{id}
+DELETE /v1/playlists/{id}
+POST /v1/playlists/{id}/items
+DELETE /v1/playlists/{id}/items/{itemId}
+```
+
+## Limitaciones conocidas
+
+- Sin Room/Paging 3: la paginación es por cursor en memoria; al reiniciar se
+  vuelve a pedir la primera página.
+- Sin descargas offline (siguiente incremento de M4). Favoritos y listas
+  requieren conexión; no hay caché local.
+- La cola no se guarda entre reinicios: si el proceso muere, se pierde.
+- Las pistas que vienen de la búsqueda se reproducen sin carátula porque el
+  endpoint de búsqueda no devuelve `art_url` por grabación. En favoritos y
+  listas sí hay carátula.
+- No se pueden añadir pistas a una lista desde una edición ni desde la cola;
+  por ahora se hace desde la búsqueda.
+- Las portadas usan `art_url` firmada de 60 min. Si una pantalla queda abierta
+  más tiempo, Coil puede mostrar el placeholder hasta recargar.
+- El servidor Render free puede tardar en despertar; los timeouts son 75 s de
+  lectura y 120 s por llamada.
+- No hay UI para cambiar servidor, cerrar todas las sesiones ni configurar TOTP.
+- El APK de release no está firmado para distribución; es una instancia privada.
+
+## Probar en dispositivo
+
+1. Compila e instala el APK.
+2. Entra con un usuario de staging (los admins piden TOTP).
+3. Abre **Artistas**, baja hasta cargar más de una página y entra a un artista.
+4. Usa **Buscar**, toca una pista y comprueba que el mini-player aparece con la
+   cola de resultados.
+5. En una pista de la búsqueda, abre el icono de lista: marca el corazón y
+   comprueba que aparece en **Favoritos**. Agrega la misma pista a una lista
+   nueva y ábrela desde **Listas**.
+6. Renombra la lista, quita una pista, reproduce la lista y bórrala.
+7. Abre la cola desde el reproductor y salta a otra pista.
+8. Bloquea el teléfono: la reproducción debe seguir con notificación.
+9. Deja una pista pausada más de 60 min y reanuda: el reintento firmado debe
+   renovar la URL sin cortar el audio.
