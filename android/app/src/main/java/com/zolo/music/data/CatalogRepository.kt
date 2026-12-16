@@ -1,5 +1,6 @@
 package com.zolo.music.data
 
+import com.zolo.music.data.api.ArtistPopularTrackDto
 import com.zolo.music.data.api.ZoloApi
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,6 +17,9 @@ class CatalogRepository @Inject constructor(
 
     suspend fun artist(id: String) =
         apiCall(json) { api.artist(id) }
+
+    suspend fun artistPopular(id: String): List<ArtistPopularTrackDto> =
+        apiCall(json) { api.artistPopular(id, limit = 5) }.tracks
 
     suspend fun releases(after: String?, sort: String? = null, limit: Int = 50) =
         apiCall(json) { api.releases(limit = limit, after = after, sort = sort) }

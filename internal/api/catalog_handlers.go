@@ -144,8 +144,51 @@ func (s *server) getArtist(w http.ResponseWriter, r *http.Request) {
 	artists := []catalog.Artist{artist.Artist}
 	s.attachArtistArts(r.Context(), artists)
 	artist.Artist = artists[0]
+	if artist.ImageSHA256 != "" && s.opts.Storage != nil {
+		key := storage.ArtistArtKey(artist.ID, artist.ImageSHA256, storage.ArtistArtFull)
+		if url, err := s.opts.Storage.PresignGet(r.Context(), key, presignArtTTL); err == nil {
+			artist.ArtURLFull = url
+		} else {
+			s.log.Error("firmar imagen grande de artista", "artist", artist.ID, "error", err)
+		}
+	}
 	s.attachReleaseArts(r.Context(), artist.Releases)
 	writeJSON(w, http.StatusOK, artist)
+}
+
+// getArtistPopular devuelve hasta `limit` pistas destacadas del artista:
+// escuchas reales de play_history y relleno por lanzamiento más reciente.
+func (s *server) getArtistPopular(w http.ResponseWriter, r *http.Request) {
+	if !s.catalogReady(w) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if badUUID(w, id) {
+		return
+	}
+	limit := 5
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 20 {
+			writeProblem(w, http.StatusBadRequest, "invalid_limit", "limit debe estar entre 1 y 20")
+			return
+		}
+		limit = n
+	}
+	tracks, err := s.opts.Catalog.ArtistPopular(r.Context(), id, limit)
+	if err != nil {
+		s.writeCatalogError(w, "obtener populares del artista", err)
+		return
+	}
+	ids := make([]string, len(tracks))
+	for i := range tracks {
+		ids[i] = tracks[i].RecordingID
+	}
+	urls := s.recordingArtURLs(r.Context(), ids)
+	for i := range tracks {
+		tracks[i].ArtURL = urls[tracks[i].RecordingID]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tracks": tracks})
 }
 
 func (s *server) listReleases(w http.ResponseWriter, r *http.Request) {

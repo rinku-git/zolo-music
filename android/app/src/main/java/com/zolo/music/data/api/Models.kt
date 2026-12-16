@@ -64,7 +64,26 @@ data class ArtistDetailDto(
     @SerialName("release_count") val releaseCount: Int = 0,
     @SerialName("has_art") val hasArt: Boolean = false,
     @SerialName("art_url") val artUrl: String? = null,
+    @SerialName("art_url_full") val artUrlFull: String? = null,
+    @SerialName("track_count") val trackCount: Int? = null,
     val releases: List<ReleaseDto> = emptyList(),
+)
+
+@Serializable
+data class ArtistPopularTrackDto(
+    @SerialName("recording_id") val recordingId: String,
+    val title: String,
+    val artists: List<String> = emptyList(),
+    @SerialName("duration_ms") val durationMs: Int? = null,
+    @SerialName("has_file") val hasFile: Boolean = false,
+    @SerialName("release_id") val releaseId: String? = null,
+    @SerialName("release_title") val releaseTitle: String? = null,
+    @SerialName("art_url") val artUrl: String? = null,
+)
+
+@Serializable
+data class ArtistPopularDto(
+    val tracks: List<ArtistPopularTrackDto> = emptyList(),
 )
 
 @Serializable

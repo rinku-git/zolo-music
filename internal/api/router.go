@@ -141,6 +141,7 @@ func (s *server) routes() http.Handler {
 
 			r.Get("/artists", s.listArtists)
 			r.Get("/artists/{id}", s.getArtist)
+			r.Get("/artists/{id}/popular", s.getArtistPopular)
 			r.Get("/artists/{id}/art", s.getArtistArt)
 			r.Get("/releases", s.listReleases)
 			r.Get("/releases/{id}", s.getRelease)

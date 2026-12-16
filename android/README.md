@@ -89,6 +89,20 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   El avatar abre el menú con **Cerrar sesión**; la campana avisa que todavía no
   hay notificaciones.
 - **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
+- **Detalle de artista** (`ArtistScreen`): barra superior sin título (solo `←` y
+  `…`); el nombre del artista aparece en la barra al hacer scroll y salir del
+  hero. El hero muestra la foto circular grande con anillo dorado y resplandor
+  (variante `art_url_full`, con iniciales si no hay imagen), el nombre y
+  “N canciones · N lanzamientos”. Acciones: play/pausa dorado de 48 dp a la
+  izquierda y aleatorio a la derecha; el menú `…` tiene “Agregar todo a la fila”
+  y “Aleatorio”. **Populares** lista hasta 5 pistas numeradas
+  (`GET /v1/artists/{id}/popular`, ordenadas por escuchas reales de
+  `play_history` y rellenadas con los lanzamientos más recientes; solo pistas con
+  archivo) con menú completo por pista (reproducir, favorito, descarga, fila y
+  lista); tocar una reproduce esa cola. **Discografía** muestra filtros por tipo
+  (Todo, Álbum, Sencillo, EP…) y una cuadrícula de 2 columnas con portada, título
+  y “año · Tipo”, de más reciente a más antigua. La barra inferior y el
+  mini-player siguen visibles.
 - **Detalle de álbum/sencillo/EP** (`ReleaseScreen`): la cabecera muestra el tipo
   (Álbum, Sencillo, EP…), el año, el número de discos si es multi-disco y el total
   de pistas; reproduce, aleatorio (reemplaza la cola con el álbum mezclado),
@@ -202,6 +216,7 @@ POST /v1/auth/refresh
 POST /v1/auth/logout
 GET  /v1/artists?limit=50&with_releases=1[&after=...]
 GET  /v1/artists/{id}
+GET  /v1/artists/{id}/popular?limit=5
 GET  /v1/releases?limit=50[&after=...][&sort=newest]
 GET  /v1/releases/{id}
 GET  /v1/search?q=&limit=50

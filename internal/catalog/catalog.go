@@ -284,7 +284,11 @@ func (s *Service) artist(ctx context.Context, id string) (*Artist, error) {
 // ArtistDetail es un artista con sus ediciones.
 type ArtistDetail struct {
 	Artist
-	Releases []Release `json:"releases"`
+	// TrackCount cuenta grabaciones distintas en los lanzamientos del artista.
+	TrackCount int `json:"track_count"`
+	// ArtURLFull es la variante grande de la foto del artista; la rellena la API.
+	ArtURLFull string    `json:"art_url_full,omitempty"`
+	Releases   []Release `json:"releases"`
 }
 
 // Artist devuelve un artista con sus ediciones.
@@ -297,7 +301,111 @@ func (s *Service) ArtistDetail(ctx context.Context, id string) (ArtistDetail, er
 	if err != nil {
 		return ArtistDetail{}, err
 	}
-	return ArtistDetail{Artist: *a, Releases: releases}, nil
+	var trackCount int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(DISTINCT rt.recording_id)
+		FROM release_tracks rt
+		JOIN releases r ON r.id = rt.release_id
+		WHERE r.album_artist_id = $1::uuid AND r.deleted_at IS NULL`, id).
+		Scan(&trackCount); err != nil {
+		return ArtistDetail{}, err
+	}
+	return ArtistDetail{Artist: *a, TrackCount: trackCount, Releases: releases}, nil
+}
+
+// PopularTrack es una pista destacada de un artista.
+type PopularTrack struct {
+	RecordingID  string   `json:"recording_id"`
+	Title        string   `json:"title"`
+	Artists      []string `json:"artists,omitempty"`
+	DurationMS   *int     `json:"duration_ms,omitempty"`
+	HasFile      bool     `json:"has_file"`
+	ReleaseID    string   `json:"release_id,omitempty"`
+	ReleaseTitle string   `json:"release_title,omitempty"`
+	ArtURL       string   `json:"art_url,omitempty"`
+}
+
+// ArtistPopular devuelve las pistas del artista ordenadas por escuchas reales
+// en play_history. Las pistas sin escuchas se rellenan por lanzamiento más
+// reciente (y dentro de él, por disco y pista) para que la sección siempre
+// tenga contenido. Solo incluye grabaciones con archivo reproducible.
+func (s *Service) ArtistPopular(ctx context.Context, artistID string, limit int) ([]PopularTrack, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 5
+	}
+	rows, err := s.pool.Query(ctx, `
+		WITH artist_recordings AS (
+			SELECT DISTINCT rec.id, rec.title, rec.title_norm, rec.duration_ms
+			FROM recordings rec
+			JOIN recording_artists ra ON ra.recording_id = rec.id AND ra.artist_id = $1::uuid
+			WHERE rec.deleted_at IS NULL
+			  AND EXISTS (
+				SELECT 1
+				FROM release_tracks rt
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				WHERE rt.recording_id = rec.id
+			  )
+		),
+		plays AS (
+			SELECT ph.recording_id, count(*) AS plays, max(ph.played_at) AS last_played
+			FROM play_history ph
+			JOIN artist_recordings ar ON ar.id = ph.recording_id
+			GROUP BY ph.recording_id
+		),
+		primary_release AS (
+			SELECT DISTINCT ON (rt.recording_id)
+				rt.recording_id, r.id AS release_id, r.title AS release_title,
+				r.year, rt.disc_no, rt.track_no
+			FROM release_tracks rt
+			JOIN releases r ON r.id = rt.release_id AND r.deleted_at IS NULL
+			JOIN artist_recordings ar ON ar.id = rt.recording_id
+			ORDER BY rt.recording_id,
+				(r.album_artist_id IS NOT DISTINCT FROM $1::uuid) DESC,
+				r.year DESC NULLS LAST,
+				rt.disc_no NULLS FIRST, rt.track_no NULLS FIRST,
+				r.created_at DESC
+		)
+		SELECT ar.id, ar.title,
+			COALESCE((
+				SELECT array_agg(DISTINCT a.name)
+				FROM recording_artists ra2
+				JOIN artists a ON a.id = ra2.artist_id
+				WHERE ra2.recording_id = ar.id
+			), '{}'),
+			ar.duration_ms,
+			pr.release_id, pr.release_title
+		FROM artist_recordings ar
+		LEFT JOIN plays p ON p.recording_id = ar.id
+		LEFT JOIN primary_release pr ON pr.recording_id = ar.id
+		ORDER BY COALESCE(p.plays, 0) DESC,
+			p.last_played DESC NULLS LAST,
+			pr.year DESC NULLS LAST,
+			pr.disc_no NULLS FIRST, pr.track_no NULLS FIRST,
+			ar.title_norm, ar.id
+		LIMIT $2`, artistID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := []PopularTrack{}
+	for rows.Next() {
+		var t PopularTrack
+		var releaseID, releaseTitle *string
+		if err := rows.Scan(&t.RecordingID, &t.Title, &t.Artists, &t.DurationMS,
+			&releaseID, &releaseTitle); err != nil {
+			return nil, err
+		}
+		t.HasFile = true
+		if releaseID != nil {
+			t.ReleaseID = *releaseID
+		}
+		if releaseTitle != nil {
+			t.ReleaseTitle = *releaseTitle
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // ArtistImage es la imagen manual de un artista con sus variantes en B2.
@@ -345,7 +453,7 @@ func (s *Service) releasesByArtist(ctx context.Context, artistID string, limit i
 		FROM releases r
 		LEFT JOIN artists ar ON ar.id = r.album_artist_id
 		WHERE r.album_artist_id = $1 AND r.deleted_at IS NULL
-		ORDER BY r.year NULLS LAST, r.title_norm
+		ORDER BY r.year DESC NULLS LAST, r.title_norm, r.id
 		LIMIT $2`, artistID, limit)
 	if err != nil {
 		return nil, err

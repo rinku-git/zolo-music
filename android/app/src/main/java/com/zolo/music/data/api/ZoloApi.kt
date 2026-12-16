@@ -31,6 +31,12 @@ interface ZoloApi {
     @GET("v1/artists/{id}")
     suspend fun artist(@Path("id") id: String): ArtistDetailDto
 
+    @GET("v1/artists/{id}/popular")
+    suspend fun artistPopular(
+        @Path("id") id: String,
+        @Query("limit") limit: Int,
+    ): ArtistPopularDto
+
     @GET("v1/releases")
     suspend fun releases(
         @Query("limit") limit: Int,

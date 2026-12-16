@@ -205,6 +205,7 @@ POST   /v1/ingest/complete      (admin)
 
 GET    /v1/artists?after=&limit=&q=&missing_image=1&with_releases=1   (Bearer)
 GET    /v1/artists/{id}                        (Bearer)
+GET    /v1/artists/{id}/popular?limit=5        (Bearer)
 GET    /v1/artists/{id}/art?variant=thumb|full (Bearer)
 GET    /v1/releases?after=&limit=&type=&artist_id=&sort=title|newest  (Bearer)
 GET    /v1/releases/{id}                       (Bearer)
