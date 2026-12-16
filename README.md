@@ -109,7 +109,11 @@ así el despliegue del panel viaja con el de la API. Recuerda `npm run build` y
 commitear el resultado cuando cambies la UI.
 
 Desde **Subir música** el panel calcula el SHA-256 en el navegador, pide una URL
-firmada y sube el MP3 directo a B2 (sin pasar el audio por la API). Después
+firmada y sube el MP3 directo a B2 (sin pasar el audio por la API). Además de
+elegir archivos sueltos, **Elegir carpeta** recorre la carpeta y sus subcarpetas
+en busca de MP3 (ignora el resto) y toma un `folder.jpg`/`folder.png`/`folder.webp`
+de la carpeta de un artista como su imagen si todavía no tiene una (el nombre de
+la carpeta debe coincidir con el del artista). Después
 `POST /v1/admin/uploads/complete` descarga el objeto, valida el hash, extrae
 etiquetas/carátula con el mismo parser que el CLI y registra el catálogo. La CSP
 del panel autoriza el origen de `MUSICAPP_B2_ENDPOINT` y el bucket necesita la

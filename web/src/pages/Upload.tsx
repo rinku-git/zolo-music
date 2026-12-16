@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, putFile, sha256Hex, type UploadResult } from '../api'
 import { formatBytes, shortHash } from '../format'
@@ -14,9 +14,16 @@ type Status =
   | 'exists'
   | 'error'
 
+type Kind = 'audio' | 'artistImage'
+
 interface Item {
   id: string
+  kind: Kind
   file: File
+  /** Ruta relativa dentro de la carpeta elegida (solo en subidas por carpeta). */
+  path?: string
+  /** Nombre del artista deducido de la carpeta que contiene folder.jpg. */
+  artistHint?: string
   status: Status
   progress: number
   sha?: string
@@ -48,9 +55,14 @@ const statusTone: Record<Status, 'zinc' | 'emerald' | 'amber' | 'red' | 'sky'> =
 }
 
 const maxBytes = 200 * 1024 * 1024
+const maxImageBytes = 10 * 1024 * 1024
 
 function isMP3(file: File) {
   return file.type === 'audio/mpeg' || file.name.toLowerCase().endsWith('.mp3')
+}
+
+function isArtistImage(file: File) {
+  return /^folder\.(jpe?g|png|webp)$/i.test(file.name)
 }
 
 export default function Upload() {
@@ -59,15 +71,70 @@ export default function Upload() {
   const [dragging, setDragging] = useState(false)
   const [rejected, setRejected] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
-  const pending = useRef<{ id: string; file: File }[]>([])
+  const folderInputRef = useRef<HTMLInputElement>(null)
+  const pending = useRef<Item[]>([])
   const running = useRef(false)
+
+  useEffect(() => {
+    // webkitdirectory no está tipado en React; se activa sobre el input real.
+    folderInputRef.current?.setAttribute('webkitdirectory', '')
+    folderInputRef.current?.setAttribute('directory', '')
+  }, [])
 
   const patch = useCallback((id: string, change: Partial<Item>) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item)))
   }, [])
 
-  const runOne = useCallback(
-    async (id: string, file: File) => {
+  const runArtistImage = useCallback(
+    async (item: Item) => {
+      const name = item.artistHint?.trim()
+      patch(item.id, { status: 'checking' })
+      try {
+        if (!name) throw new Error('no se pudo deducir el artista de la carpeta')
+        const page = await api.artists({ q: name, limit: 25 })
+        const wanted = name.toLocaleLowerCase()
+        const match = page.artists.find(
+          (artist) => artist.name.trim().toLocaleLowerCase() === wanted,
+        )
+        if (!match) {
+          patch(item.id, {
+            status: 'exists',
+            progress: 100,
+            message: `No hay ningún artista llamado “${name}”; imagen omitida`,
+          })
+          return
+        }
+        if (match.image_sha256) {
+          patch(item.id, {
+            status: 'exists',
+            progress: 100,
+            message: `${match.name} ya tiene imagen`,
+          })
+          return
+        }
+        patch(item.id, { status: 'uploading', progress: 50 })
+        await api.uploadArtistArt(match.id, item.file)
+        patch(item.id, {
+          status: 'done',
+          progress: 100,
+          message: `Imagen de artista actualizada (${match.name})`,
+        })
+        void queryClient.invalidateQueries({ queryKey: ['artists'] })
+        void queryClient.invalidateQueries({ queryKey: ['artist', match.id] })
+        void queryClient.invalidateQueries({ queryKey: ['stats'] })
+      } catch (err) {
+        patch(item.id, {
+          status: 'error',
+          error: err instanceof ApiError ? err.message : String(err),
+        })
+      }
+    },
+    [patch, queryClient],
+  )
+
+  const runAudio = useCallback(
+    async (item: Item) => {
+      const { id, file } = item
       patch(id, { status: 'hashing' })
       try {
         const sha = await sha256Hex(file)
@@ -88,7 +155,7 @@ export default function Upload() {
         const result = await api.completeUpload({
           sha256: sha,
           size: file.size,
-          name: file.name,
+          name: item.path ?? file.name,
         })
         patch(id, {
           status: 'done',
@@ -115,12 +182,13 @@ export default function Upload() {
       while (pending.current.length > 0) {
         const next = pending.current.shift()
         if (!next) break
-        await runOne(next.id, next.file)
+        if (next.kind === 'artistImage') await runArtistImage(next)
+        else await runAudio(next)
       }
     } finally {
       running.current = false
     }
-  }, [runOne])
+  }, [runAudio, runArtistImage])
 
   const addFiles = useCallback(
     (files: File[]) => {
@@ -135,12 +203,78 @@ export default function Upload() {
           rejections.push(`${file.name}: supera 200 MB`)
           continue
         }
-        accepted.push({ id: crypto.randomUUID(), file, status: 'queued', progress: 0 })
+        accepted.push({
+          id: crypto.randomUUID(),
+          kind: 'audio',
+          file,
+          status: 'queued',
+          progress: 0,
+        })
       }
       setRejected(rejections)
       if (accepted.length === 0) return
       setItems((prev) => [...accepted, ...prev])
-      pending.current.push(...accepted.map(({ id, file }) => ({ id, file })))
+      pending.current.push(...accepted)
+      void drain()
+    },
+    [drain],
+  )
+
+  const addFolder = useCallback(
+    (files: File[]) => {
+      const audio: Item[] = []
+      const images: Item[] = []
+      const rejections: string[] = []
+      let ignored = 0
+      const sorted = [...files].sort((a, b) =>
+        (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name),
+      )
+      for (const file of sorted) {
+        const rel = file.webkitRelativePath || file.name
+        if (isMP3(file)) {
+          if (file.size > maxBytes) {
+            rejections.push(`${rel}: supera 200 MB`)
+            continue
+          }
+          audio.push({
+            id: crypto.randomUUID(),
+            kind: 'audio',
+            file,
+            path: rel,
+            status: 'queued',
+            progress: 0,
+          })
+          continue
+        }
+        if (isArtistImage(file)) {
+          if (file.size > maxImageBytes) {
+            rejections.push(`${rel}: la imagen supera 10 MB`)
+            continue
+          }
+          const parts = rel.split('/')
+          const folder = parts.length >= 2 ? parts[parts.length - 2] : ''
+          images.push({
+            id: crypto.randomUUID(),
+            kind: 'artistImage',
+            file,
+            path: rel,
+            artistHint: folder,
+            status: 'queued',
+            progress: 0,
+          })
+          continue
+        }
+        ignored++
+      }
+      if (ignored > 0) {
+        rejections.push(`Se ignoraron ${ignored} archivos que no son MP3 ni folder.jpg/png/webp`)
+      }
+      setRejected(rejections)
+      const accepted = [...audio, ...images]
+      if (accepted.length === 0) return
+      setItems((prev) => [...accepted, ...prev])
+      // Primero el audio (crea artistas) y después las imágenes de artista.
+      pending.current.push(...accepted)
       void drain()
     },
     [drain],
@@ -164,11 +298,14 @@ export default function Upload() {
 
       <Card
         title="Archivos"
-        description="Solo MP3, hasta 200 MB por archivo. La deduplicación es por SHA-256."
+        description="Solo MP3, hasta 200 MB por archivo. Al elegir una carpeta se recorren sus subcarpetas y un folder.jpg/png/webp se usa como imagen del artista si no tiene una. La deduplicación es por SHA-256."
         actions={
           <>
             <Button variant="primary" onClick={() => inputRef.current?.click()}>
               Elegir archivos
+            </Button>
+            <Button variant="ghost" onClick={() => folderInputRef.current?.click()}>
+              Elegir carpeta
             </Button>
             {finished.length > 0 && (
               <Button
@@ -193,6 +330,16 @@ export default function Upload() {
           hidden
           onChange={(event) => {
             if (event.target.files) addFiles(Array.from(event.target.files))
+            event.target.value = ''
+          }}
+        />
+        <input
+          ref={folderInputRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            if (event.target.files) addFolder(Array.from(event.target.files))
             event.target.value = ''
           }}
         />
@@ -221,7 +368,7 @@ export default function Upload() {
           }`}
         >
           <p className="text-sm font-medium text-zinc-200">Arrastra los MP3 aquí</p>
-          <p className="text-xs text-zinc-500">o haz clic para elegirlos</p>
+          <p className="text-xs text-zinc-500">o haz clic para elegirlos, o usa “Elegir carpeta”</p>
         </div>
 
         {rejected.length > 0 && (
@@ -259,8 +406,11 @@ export default function Upload() {
               <li key={item.id} className="px-3 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm text-zinc-200">{item.file.name}</p>
+                    <p className="truncate text-sm text-zinc-200">
+                      {item.path ?? item.file.name}
+                    </p>
                     <p className="text-[11px] text-zinc-500">
+                      {item.kind === 'artistImage' && 'Imagen de artista · '}
                       {formatBytes(item.file.size)}
                       {item.sha && ` · ${shortHash(item.sha)}`}
                     </p>
@@ -282,9 +432,14 @@ export default function Upload() {
                     <span className="text-zinc-200">{item.tags.title}</span>
                     {item.tags.artist && ` · ${item.tags.artist}`}
                     {item.tags.album && ` · ${item.tags.album}`}
+                    {item.tags.disc && ` · disco ${item.tags.disc}`}
                     {item.tags.track && ` · pista ${item.tags.track}`}
                     {item.message && <span className="text-emerald-400"> · {item.message}</span>}
                   </p>
+                )}
+
+                {item.status === 'done' && !item.tags && item.message && (
+                  <p className="mt-2 text-xs text-emerald-400">{item.message}</p>
                 )}
 
                 {(item.status === 'exists' || item.status === 'error') && (
@@ -303,9 +458,10 @@ export default function Upload() {
 
         <p className="mt-4 text-[11px] text-zinc-500">
           Los avisos de curaduría aparecen en la próxima reconciliación; la búsqueda y el tipo de
-          edición se actualizan al registrar cada archivo. ¿Subes una biblioteca completa? Usa{' '}
+          edición se actualizan al registrar cada archivo. ¿Subes una biblioteca completa? Puedes
+          elegir la carpeta aquí o usar{' '}
           <code className="rounded bg-zinc-800 px-1 py-0.5 text-zinc-300">musicapp-sync sync</code>{' '}
-          desde tu equipo.
+          desde tu equipo para reanudar tras cortes.
         </p>
       </Card>
     </div>
