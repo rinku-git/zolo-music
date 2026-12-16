@@ -391,7 +391,9 @@ playlists             (id, owner_id NULL, title, description, is_featured, creat
 playlist_items        (id, playlist_id, recording_id, position, added_at)
 smart_playlists       (id, owner_id, name, rules jsonb)
 favorites             (user_id, recording_id, created_at)
-play_history          (id, user_id, recording_id, release_track_id NULL, played_at, ms_played)
+release_favorites     (user_id, release_id, created_at)
+play_history          (id, user_id, recording_id, release_track_id NULL, played_at, ms_played,
+                       completed, client_event_id)
 playback_positions    (user_id, recording_id, position_ms, updated_at)
 
 -- Operación
@@ -472,7 +474,10 @@ DELETE /v1/playlists/{id}/items/{itemId}
 GET    /v1/favorites
 PUT    /v1/favorites/{recordingId}
 DELETE /v1/favorites/{recordingId}
-POST   /v1/play-history
+PUT    /v1/releases/{id}/favorite
+DELETE /v1/releases/{id}/favorite
+POST   /v1/history/plays
+GET    /v1/history/recent
 GET    /v1/playback-positions
 PUT    /v1/playback-positions/{recordingId}
 ```
@@ -668,6 +673,9 @@ DELETE /v1/playlists/{id}/items/{itemId}
 ```
 
 - Favoritos y listas apuntan a **grabaciones**, no a ediciones ni archivos.
+- Las ediciones guardadas en la biblioteca van aparte, en `release_favorites`, con
+  `PUT`/`DELETE /v1/releases/{id}/favorite`; `GET /v1/releases/{id}` devuelve
+  `favorited` según el usuario. Un favorito de edición no marca sus pistas.
 - Las listas son privadas: solo el propietario las ve y las modifica.
 - `art_url` se firma en lote desde la primera edición que contiene la grabación.
 - En Android viven en las pestañas **Favoritos** y **Listas** de la biblioteca;
@@ -698,6 +706,31 @@ Pendiente: `DownloadHelper` para selección de pistas en HLS/DASH si algún día
 hay transcodificación, descarga de listas completas desde la biblioteca,
 selector WiFi-only, `Scheduler` para reintentar al recuperar red y métricas de
 almacenamiento.
+
+### 12.8 Escuchas e historial (implementado)
+
+`internal/history` guarda y lee el historial de cada usuario. Es la base de los
+futuros agregados (populares globales, canciones y artistas similares).
+
+- `POST /v1/history/plays` recibe lotes de hasta 200 escuchas. Cada evento lleva un
+  `client_event_id` (UUID del dispositivo) con índice único por usuario, así que un
+  reintento no duplica nada. Una grabación inexistente se ignora sin fallar el lote.
+- Una escucha cuenta a partir de **30 s o la mitad de la pista**, lo que ocurra
+  primero. Android cierra la escucha al cambiar de canción, al vaciar la cola y al
+  terminar; envía el lote desde la cola persistente en `HistoryRepository`.
+- `GET /v1/history/recent?limit=` devuelve las últimas grabaciones distintas del
+  usuario, de la más reciente a la más antigua. Es la fuente de "Escuchado
+  recientemente" en Inicio; el historial local de DataStore queda como respaldo
+  cuando el servidor no responde.
+- Los endpoints solo devuelven agregados del propio usuario, nunca el historial de
+  otro. Borrar la cuenta elimina sus escuchas por `ON DELETE CASCADE`.
+- **Privacidad**: el registro de escuchas se informa en la política de privacidad y
+  queda activo siempre, sin consentimiento ni interruptor en Ajustes. Los eventos
+  crudos se conservan 12 meses; los agregados derivados no caducan.
+
+Pendiente: job nocturno de agregados (`recording_stats`, co-escucha), endpoints de
+populares y similares, y sincronización entre dispositivos de "Escuchado
+recientemente".
 
 ### 12.7 Roku (Zolo)
 
@@ -788,6 +821,7 @@ genre_numeric.mp3
 | **M4a** | Favoritos y listas (API + Android) | implementado |
 | **M4b** | Offline (Media3), pulido, métricas | offline implementado; faltan métricas |
 | **M4c** | Rediseño de UI: inicio con dos rieles, mini player y navegación inferior | en curso; Buscar/Biblioteca/Ajustes pendientes |
+| **M4d** | Escuchas e historial en el servidor (base de populares y similares) | captura y reciente implementados; faltan agregados |
 
 **Total: ~10 semanas a tiempo parcial.**
 

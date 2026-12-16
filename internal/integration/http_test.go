@@ -24,6 +24,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/auth"
 	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
+	"github.com/fredyaranmx/musicapp/internal/history"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/library"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
@@ -50,6 +51,7 @@ func testHandler(p *pgxpool.Pool, service *auth.Service, tokens *auth.TokenManag
 	if p != nil {
 		opts.Catalog = catalog.New(p)
 		opts.Library = library.New(p)
+		opts.History = history.New(p)
 		opts.Admin = admin.New(p)
 		opts.Reconcile = reconcile.New(p)
 	}

@@ -94,4 +94,10 @@ interface ZoloApi {
         @Path("id") id: String,
         @Path("itemId") itemId: String,
     )
+
+    @POST("v1/history/plays")
+    suspend fun recordPlays(@Body body: PlaysRequestDto): PlaysAcceptedDto
+
+    @GET("v1/history/recent")
+    suspend fun recentPlays(@Query("limit") limit: Int): RecentPlaysDto
 }

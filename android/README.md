@@ -81,9 +81,11 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
      Buscar · Biblioteca · Ajustes (en construcción)
 ```
 
-- **Inicio** muestra el historial local de pistas (DataStore, máximo 12) y las
-  ediciones dadas de alta más recientemente (`sort=newest`). Tocar una edición
-  abre su detalle; tocar una reciente reproduce el historial desde esa pista.
+- **Inicio** muestra “Escuchado recientemente” desde el servidor
+  (`GET /v1/history/recent`, máximo 12) y las ediciones dadas de alta más
+  recientemente (`sort=newest`). Si el servidor no responde, usa el respaldo
+  local de DataStore. Tocar una edición abre su detalle; tocar una reciente
+  reproduce el historial desde esa pista.
   El avatar abre el menú con **Cerrar sesión**; la campana avisa que todavía no
   hay notificaciones.
 - **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
@@ -95,7 +97,10 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   favorito, descarga, fila y lista. La barra inferior y el mini-player siempre
   están visibles salvo en el reproductor y la cola.
 - **Shuffle del reproductor** alterna el orden aleatorio sobre la cola actual sin
-  cortar la pista; el botón está desactivado con menos de dos pistas.
+  cortar la pista; el botón está desactivado con menos de dos pistas. El aleatorio
+  del álbum usa ese mismo modo de Media3, así que su botón se enciende en dorado
+  mientras la cola actual sea esa edición con aleatorio activo. La cola muestra el
+  orden de reproducción y marca “Aleatorio” en la cabecera.
 - El mini-player ocupa todo el ancho sin esquinas redondeadas y queda pegado a
   la barra inferior; su barra de progreso dorada hace de división entre ambos.
   Incluye portada, título/artista, play/pausa, siguiente y toque para abrir el
@@ -166,7 +171,7 @@ android/
 │  │  ├─ CatalogRepository
 │  │  ├─ LibraryRepository # favoritos y listas
 │  │  ├─ OfflineRepository # índice de descargas y estado para Compose
-│  │  ├─ RecentRepository  # historial local (DataStore)
+│  │  ├─ RecentRepository  # respaldo local de escuchas (DataStore)
 │  │  └─ TokenStore      # DataStore
 │  ├─ playback/
 │  │  ├─ PlaybackService      # MediaSessionService + ExoPlayer
@@ -219,8 +224,11 @@ DELETE /v1/playlists/{id}/items/{itemId}
   Tampoco hay selector WiFi-only ni `Scheduler` para reintentar al recuperar
   red. La pausa se mantiene mientras el proceso sigue vivo; al reabrir la app,
   las descargas pendientes se reanudan solas.
-- “Escuchado recientemente” es un historial local por dispositivo (DataStore);
-  no se sincroniza entre dispositivos ni existe endpoint de historial en la API.
+- Las escuchas se envían al servidor (`POST /v1/history/plays`) en lotes
+  idempotentes desde una cola persistente. Cuenta una escucha a partir de 30 s o
+  de la mitad de la pista; el registro queda siempre activo y se informa en la
+  política de privacidad. El historial local de DataStore solo actúa como respaldo
+  cuando la API no responde.
 - Las notificaciones del icono de campana todavía no existen y las pestañas
   Buscar, Biblioteca y Ajustes están en construcción.
 - Las descargas no se cifran y viven en el almacenamiento privado de la app;

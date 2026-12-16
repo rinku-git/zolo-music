@@ -3,6 +3,7 @@ package com.zolo.music.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zolo.music.data.CatalogRepository
+import com.zolo.music.data.HistoryRepository
 import com.zolo.music.data.RecentRepository
 import com.zolo.music.data.RecentTrack
 import com.zolo.music.data.api.ReleaseDto
@@ -13,9 +14,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -25,24 +25,30 @@ data class HomeUiState(
     val error: String? = null,
 )
 
-/** Inicio: historial local de reproducción y las ediciones dadas de alta más recientes. */
+/**
+ * Inicio: historial de reproducción del servidor y las ediciones dadas de alta más recientes.
+ * El historial local del dispositivo se usa como respaldo si el servidor no responde.
+ */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val catalog: CatalogRepository,
     private val playback: PlaybackController,
-    recents: RecentRepository,
+    private val recents: RecentRepository,
+    private val history: HistoryRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
     val state = _state.asStateFlow()
 
-    val recentTracks = recents.tracks.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = null,
-    )
+    private val _recentTracks = MutableStateFlow<List<RecentTrack>?>(null)
+    val recentTracks = _recentTracks.asStateFlow()
 
     init {
+        // Respaldo inmediato: lo escuchado en este dispositivo.
+        viewModelScope.launch {
+            _recentTracks.value = recents.tracks.first()
+        }
+        loadRecents()
         refresh()
     }
 
@@ -56,6 +62,19 @@ class HomeViewModel @Inject constructor(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _state.update { it.copy(loading = false, error = e.userMessage()) }
+            }
+        }
+        loadRecents()
+    }
+
+    /** Historial reciente desde el servidor; si falla se conserva el respaldo local. */
+    private fun loadRecents() {
+        viewModelScope.launch {
+            try {
+                val server = history.recent(RECENT_LIMIT)
+                if (server.isNotEmpty()) _recentTracks.value = server
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
             }
         }
     }
@@ -76,5 +95,9 @@ class HomeViewModel @Inject constructor(
             },
             startIndex = index,
         )
+    }
+
+    private companion object {
+        const val RECENT_LIMIT = 12
     }
 }

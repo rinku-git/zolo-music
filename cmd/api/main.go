@@ -17,6 +17,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
 	"github.com/fredyaranmx/musicapp/internal/db"
+	"github.com/fredyaranmx/musicapp/internal/history"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/library"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
@@ -65,6 +66,7 @@ func main() {
 			Ingest:    ingest.New(pool),
 			Catalog:   catalog.New(pool),
 			Library:   library.New(pool),
+			History:   history.New(pool),
 			Admin:     admin.New(pool),
 			Reconcile: reconcile.New(pool),
 			WebUI:     webui.New(cfg.B2Endpoint),

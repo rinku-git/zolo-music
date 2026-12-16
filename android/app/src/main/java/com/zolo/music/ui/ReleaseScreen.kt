@@ -2,12 +2,12 @@ package com.zolo.music.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,23 +15,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,8 +41,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,7 +100,26 @@ fun ReleaseScreen(
     val playback by playerViewModel.state.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     val release = state.release
-
+    var confirmRemoveDownloads by remember { mutableStateOf(false) }
+    val removeAlbumDownloads: () -> Unit = {
+        release?.playableTracks()?.forEach { track ->
+            if (downloadsState.itemFor(track.recordingId) != null) {
+                downloadsViewModel.remove(track.recordingId)
+            }
+        }
+    }
+    val listState = rememberLazyListState()
+    val titleHidden by remember {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val title = layout.visibleItemsInfo.firstOrNull { it.key == "title" }
+            if (title != null) {
+                title.offset + title.size <= layout.viewportStartOffset
+            } else {
+                listState.firstVisibleItemIndex > 1
+            }
+        }
+    }
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbarHost.showSnackbar(it)
@@ -107,10 +130,34 @@ fun ReleaseScreen(
     Scaffold(
         topBar = {
             ZoloTopBar(
-                title = release?.let { releaseTypeLabel(it.type) } ?: "Lanzamiento",
+                title = if (titleHidden && release != null) release.title else "",
                 onBack = onBack,
+                actions = {
+                    if (release != null) {
+                        AlbumMenu(
+                            playable = release.playableTracks().isNotEmpty(),
+                            hasArtist = release.albumArtist != null,
+                            hasDownloads = downloadsState.items.any { item ->
+                                release.playableTracks().any { it.recordingId == item.recordingId }
+                            },
+                            onEnqueue = viewModel::enqueue,
+                            onAddToPlaylist = {
+                                pickerViewModel.openBulk(
+                                    title = release.title,
+                                    subtitle = release.albumArtist?.name.orEmpty(),
+                                    recordingIds = release.playableTracks().map { it.recordingId },
+                                )
+                            },
+                            onArtistClick = {
+                                release.albumArtist?.let { onArtistClick(it.id) }
+                            },
+                            onRemoveDownloads = { confirmRemoveDownloads = true },
+                        )
+                    }
+                },
             )
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHost) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -120,22 +167,18 @@ fun ReleaseScreen(
                     ErrorBox(state.error.orEmpty(), viewModel::load)
                 release == null -> EmptyState("No se encontró este lanzamiento.")
                 else -> ReleaseContent(
+                    listState = listState,
                     release = release,
                     favorited = state.favorited,
                     favoriteIds = state.favoriteIds,
                     playback = playback,
                     downloadState = downloadsState,
                     onPlayAll = viewModel::playAll,
+                    onTogglePlayback = playerViewModel::toggle,
+                    onToggleShuffle = playerViewModel::toggleShuffle,
+                    onRequestRemoveDownloads = { confirmRemoveDownloads = true },
                     onShuffle = viewModel::shuffle,
                     onToggleLibrary = viewModel::toggleLibrary,
-                    onEnqueue = viewModel::enqueue,
-                    onAddAlbumToPlaylist = {
-                        pickerViewModel.openBulk(
-                            title = release.title,
-                            subtitle = release.albumArtist?.name.orEmpty(),
-                            recordingIds = release.playableTracks().map { it.recordingId },
-                        )
-                    },
                     onArtistClick = onArtistClick,
                     onPlay = viewModel::play,
                     onToggleTrackFavorite = viewModel::toggleTrackFavorite,
@@ -148,6 +191,34 @@ fun ReleaseScreen(
                 )
             }
         }
+    }
+
+    if (confirmRemoveDownloads) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoveDownloads = false },
+            title = { Text("Quitar descargas") },
+            text = {
+                Text(
+                    "Este álbum dejará de estar disponible sin conexión. " +
+                        "Las descargas en curso también se cancelarán.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRemoveDownloads = false
+                        removeAlbumDownloads()
+                    },
+                ) {
+                    Text("Quitar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoveDownloads = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
     }
 
     if (pickerState.isOpen) {
@@ -163,16 +234,17 @@ fun ReleaseScreen(
 
 @Composable
 private fun ReleaseContent(
+    listState: LazyListState,
     release: ReleaseDetailDto,
     favorited: Boolean,
     favoriteIds: Set<String>,
     playback: PlaybackUiState,
     downloadState: OfflineUiState,
     onPlayAll: () -> Unit,
-    onShuffle: () -> Unit,
+    onTogglePlayback: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onRequestRemoveDownloads: () -> Unit,    onShuffle: () -> Unit,
     onToggleLibrary: () -> Unit,
-    onEnqueue: () -> Unit,
-    onAddAlbumToPlaylist: () -> Unit,
     onArtistClick: (String) -> Unit,
     onPlay: (Int) -> Unit,
     onToggleTrackFavorite: (String) -> Unit,
@@ -187,14 +259,11 @@ private fun ReleaseContent(
     val allDownloaded = playable.isNotEmpty() && completed.size == playable.size
     val currentId = playback.queue.getOrNull(playback.currentIndex)?.mediaId
     val artist = release.albumArtist
+    val albumActive = currentId != null && playable.any { it.recordingId == currentId }
 
     val onToggleDownload: () -> Unit = {
         if (allDownloaded || active > 0) {
-            playable.forEach { track ->
-                if (downloadState.itemFor(track.recordingId) != null) {
-                    onRemoveDownload(track.recordingId)
-                }
-            }
+            onRequestRemoveDownloads()
         } else {
             playable
                 .filter { downloadState.itemFor(it.recordingId)?.isCompleted != true }
@@ -204,13 +273,14 @@ private fun ReleaseContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item {
+        item(key = "cover") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(top = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CoverArt(
@@ -219,7 +289,15 @@ private fun ReleaseContent(
                     size = 232.dp,
                     corner = 20.dp,
                 )
-                Spacer(Modifier.height(20.dp))
+            }
+        }
+        item(key = "title") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
                     text = release.title,
                     style = MaterialTheme.typography.headlineSmall,
@@ -254,30 +332,26 @@ private fun ReleaseContent(
                     modifier = Modifier.padding(top = 4.dp),
                 )
 
-                Spacer(Modifier.height(18.dp))
+            }
+        }
+        item(key = "actions") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 ReleaseActions(
                     playable = playable.isNotEmpty(),
                     favorited = favorited,
                     allDownloaded = allDownloaded,
                     downloading = active > 0,
-                    hasDownloads = downloadState.items.any { item ->
-                        playable.any { it.recordingId == item.recordingId }
-                    },
-                    hasArtist = artist != null,
-                    onPlay = onPlayAll,
-                    onShuffle = onShuffle,
+                    onPlayPause = { if (albumActive) onTogglePlayback() else onPlayAll() },
+                    isPlaying = albumActive && playback.isPlaying,
+                    onShuffle = { if (albumActive) onToggleShuffle() else onShuffle() },
+                    shuffleActive = albumActive && playback.shuffleEnabled,
                     onToggleLibrary = onToggleLibrary,
                     onToggleDownload = onToggleDownload,
-                    onEnqueue = onEnqueue,
-                    onAddToPlaylist = onAddAlbumToPlaylist,
-                    onArtistClick = { artist?.let { onArtistClick(it.id) } },
-                    onRemoveDownloads = {
-                        playable.forEach { track ->
-                            if (downloadState.itemFor(track.recordingId) != null) {
-                                onRemoveDownload(track.recordingId)
-                            }
-                        }
-                    },
                 )
                 if (active > 0) {
                     Text(
@@ -288,7 +362,6 @@ private fun ReleaseContent(
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         }
 
         if (release.tracks.isEmpty()) {
@@ -328,46 +401,45 @@ private fun ReleaseActions(
     favorited: Boolean,
     allDownloaded: Boolean,
     downloading: Boolean,
-    hasDownloads: Boolean,
-    hasArtist: Boolean,
-    onPlay: () -> Unit,
+    isPlaying: Boolean,
+    onPlayPause: () -> Unit,
     onShuffle: () -> Unit,
+    shuffleActive: Boolean,
     onToggleLibrary: () -> Unit,
     onToggleDownload: () -> Unit,
-    onEnqueue: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onArtistClick: () -> Unit,
-    onRemoveDownloads: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(ZoloGold)
-                .clickable(enabled = playable, onClick = onPlay)
-                .semantics { contentDescription = "Reproducir" },
+                .clickable(enabled = playable, onClick = onPlayPause)
+                .semantics { contentDescription = if (isPlaying) "Pausar" else "Reproducir" },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Filled.PlayArrow,
+                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = null,
                 tint = Color.Black,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.weight(1f))
         IconButton(onClick = onShuffle, enabled = playable) {
             Icon(
                 imageVector = Icons.Filled.Shuffle,
-                contentDescription = "Reproducir en orden aleatorio",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                contentDescription = if (shuffleActive) {
+                    "Desactivar aleatorio"
+                } else {
+                    "Reproducir en orden aleatorio"
+                },
+                tint = if (shuffleActive) ZoloGold else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         IconButton(onClick = onToggleLibrary) {
@@ -388,64 +460,73 @@ private fun ReleaseActions(
                     strokeWidth = 2.dp,
                     color = ZoloGold,
                 )
-                allDownloaded -> Icon(
-                    imageVector = Icons.Filled.DownloadDone,
-                    contentDescription = "Quitar descargas",
-                    tint = ZoloGold,
-                )
                 else -> Icon(
                     imageVector = Icons.Filled.Download,
-                    contentDescription = "Descargar",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = if (allDownloaded) "Quitar descargas" else "Descargar",
+                    tint = if (allDownloaded) ZoloGold else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = "Más opciones",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    }
+}
+
+@Composable
+private fun AlbumMenu(
+    playable: Boolean,
+    hasArtist: Boolean,
+    hasDownloads: Boolean,
+    onEnqueue: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onArtistClick: () -> Unit,
+    onRemoveDownloads: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "Más opciones",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text("Agregar a la fila") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
+                enabled = playable,
+                onClick = {
+                    menuOpen = false
+                    onEnqueue()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Agregar a una lista") },
+                leadingIcon = { Icon(Icons.Filled.PlaylistAdd, contentDescription = null) },
+                enabled = playable,
+                onClick = {
+                    menuOpen = false
+                    onAddToPlaylist()
+                },
+            )
+            if (hasArtist) {
+                DropdownMenuItem(
+                    text = { Text("Ir al artista") },
+                    onClick = {
+                        menuOpen = false
+                        onArtistClick()
+                    },
                 )
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (hasDownloads) {
                 DropdownMenuItem(
-                    text = { Text("Agregar a la fila") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
-                    enabled = playable,
+                    text = { Text("Quitar descargas") },
+                    leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                     onClick = {
                         menuOpen = false
-                        onEnqueue()
+                        onRemoveDownloads()
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text("Agregar a una lista") },
-                    leadingIcon = { Icon(Icons.Filled.PlaylistAdd, contentDescription = null) },
-                    enabled = playable,
-                    onClick = {
-                        menuOpen = false
-                        onAddToPlaylist()
-                    },
-                )
-                if (hasArtist) {
-                    DropdownMenuItem(
-                        text = { Text("Ir al artista") },
-                        onClick = {
-                            menuOpen = false
-                            onArtistClick()
-                        },
-                    )
-                }
-                if (hasDownloads) {
-                    DropdownMenuItem(
-                        text = { Text("Quitar descargas") },
-                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onRemoveDownloads()
-                        },
-                    )
-                }
             }
         }
     }
@@ -453,6 +534,7 @@ private fun ReleaseActions(
 
 @Composable
 private fun TrackRow(
+
     track: ReleaseTrackDto,
     index: Int,
     isCurrent: Boolean,

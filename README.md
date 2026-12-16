@@ -211,6 +211,21 @@ GET    /v1/recordings/{id}/playback → JSON url (Bearer)
 GET    /v1/recordings/{id}/download → 302      (Bearer)
 GET    /v1/search?q=&type=&limit=              (Bearer)
 
+GET    /v1/favorites                           (Bearer)
+PUT    /v1/favorites/{recordingId}             (Bearer, idempotente)
+DELETE /v1/favorites/{recordingId}             (Bearer)
+PUT    /v1/releases/{id}/favorite              (Bearer, idempotente)
+DELETE /v1/releases/{id}/favorite              (Bearer)
+GET    /v1/playlists                           (Bearer)
+POST   /v1/playlists                           (Bearer)
+GET    /v1/playlists/{id}                      (Bearer)
+PATCH  /v1/playlists/{id}                      (Bearer)
+DELETE /v1/playlists/{id}                      (Bearer)
+POST   /v1/playlists/{id}/items                (Bearer)
+DELETE /v1/playlists/{id}/items/{itemId}       (Bearer)
+POST   /v1/history/plays                       (Bearer, lote idempotente)
+GET    /v1/history/recent?limit=               (Bearer)
+
 Los artistas y ediciones incluyen `art_url`, una URL firmada de B2 (TTL 60
 min) para clientes que no pueden mandar `Authorization` a un nodo de imagen
 (Roku, TV). Los endpoints `/art` siguen existiendo: el de artista sirve la
@@ -408,6 +423,7 @@ pkg/
   normalize/  reglas de normalización
 testdata/mp3/ fixtures generados
 docs/PLAN.md  diseño completo
+docs/PRIVACIDAD.md  borrador de política de privacidad
 ```
 
 ---

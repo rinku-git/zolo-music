@@ -40,7 +40,14 @@ fun QueueScreen(
     Column(Modifier.fillMaxSize()) {
         ZoloTopBar(
             title = "Cola",
-            subtitle = if (state.queue.isEmpty()) null else "${state.queue.size} pistas",
+            subtitle = if (state.queue.isEmpty()) {
+                null
+            } else {
+                listOfNotNull(
+                    "${state.queue.size} pistas",
+                    "Aleatorio".takeIf { state.shuffleEnabled },
+                ).joinToString(" · ")
+            },
             onBack = onBack,
             actions = {
                 if (state.queue.isNotEmpty()) {
@@ -64,7 +71,7 @@ fun QueueScreen(
                         item = item,
                         index = index,
                         current = index == state.currentIndex,
-                        onClick = { viewModel.playQueueItem(index) },
+                        onClick = { viewModel.playQueueItem(item.windowIndex) },
                     )
                 }
             }

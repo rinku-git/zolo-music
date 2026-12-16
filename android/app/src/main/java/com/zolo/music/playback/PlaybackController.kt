@@ -12,6 +12,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.zolo.music.data.HistoryRepository
 import com.zolo.music.data.RecentRepository
 import com.zolo.music.data.RecentTrack
 import com.zolo.music.data.api.ReleaseDetailDto
@@ -42,6 +43,8 @@ data class QueueItemUi(
     val mediaId: String,
     val title: String,
     val artist: String? = null,
+    /** Posición real en la cola de Media3; difiere del orden mostrado cuando hay aleatorio. */
+    val windowIndex: Int,
 )
 
 data class PlaybackUiState(
@@ -64,6 +67,7 @@ data class PlaybackUiState(
 class PlaybackController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val recents: RecentRepository,
+    private val history: HistoryRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlaybackUiState())
@@ -73,6 +77,7 @@ class PlaybackController @Inject constructor(
     private var future: ListenableFuture<MediaController>? = null
     private var pending: (() -> Unit)? = null
     private var ticker: Job? = null
+    private var snapshot: PlaySnapshot? = null
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -80,7 +85,13 @@ class PlaybackController @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            finishPlay(completed = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
             mediaItem?.let { recordRecent(it) }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            // Fin de la cola: no hay transición de pista, pero la escucha sí terminó.
+            if (playbackState == Player.STATE_ENDED) finishPlay(completed = true)
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -91,6 +102,23 @@ class PlaybackController @Inject constructor(
                     error = error.message ?: "No se pudo reproducir la pista.",
                 )
             }
+        }
+    }
+
+    /**
+     * Cierra la escucha en curso y la envía si cumple el umbral: 30 s o la mitad de la pista.
+     * `ms_played` es la posición al cambiar: un salto hacia adelante cuenta como tiempo escuchado.
+     */
+    private fun finishPlay(completed: Boolean) {
+        val play = snapshot ?: return
+        snapshot = null
+        val qualifies = play.positionMs >= MIN_PLAY_MS ||
+            (play.durationMs > 0 && play.positionMs >= play.durationMs / 2)
+        if (!qualifies) return
+        val startedAtMs = System.currentTimeMillis() - play.positionMs
+        scope.launch {
+            history.enqueue(play.recordingId, startedAtMs, play.positionMs.toInt(), completed)
+            history.flush()
         }
     }
 
@@ -114,6 +142,8 @@ class PlaybackController @Inject constructor(
 
     init {
         connect()
+        // Envía lo que haya quedado pendiente de sesiones anteriores.
+        scope.launch { history.flush() }
         ticker = scope.launch {
             while (isActive) {
                 controller?.let { refresh(it, positionOnly = true) }
@@ -163,14 +193,14 @@ class PlaybackController @Inject constructor(
         playTracks(releaseQueue(release, playable), index)
     }
 
-    /** Reproduce la edición en orden aleatorio, reemplazando la cola actual. */
+    /** Reproduce la edición en orden aleatorio desde una pista al azar, reemplazando la cola actual. */
     fun playReleaseShuffled(release: ReleaseDetailDto, tracks: List<ReleaseTrackDto>) {
         val playable = tracks.filter { it.hasFile && it.recordingId.isNotBlank() }
         if (playable.isEmpty()) {
             _state.update { it.copy(error = "Esta edición no tiene pistas disponibles.") }
             return
         }
-        playTracks(releaseQueue(release, playable).shuffled(), 0)
+        playTracks(releaseQueue(release, playable), playable.indices.random(), shuffle = true)
     }
 
     /** Agrega la edición al final de la cola; si no hay reproducción, empieza a sonar. */
@@ -222,8 +252,11 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    /** Encola pistas sueltas (por ejemplo resultados de búsqueda) y empieza por [startIndex]. */
-    fun playTracks(tracks: List<PlaybackTrack>, startIndex: Int) {
+    /**
+     * Reproduce pistas sueltas (búsqueda, descargas, edición) desde [startIndex].
+     * Con [shuffle] Media3 genera el orden aleatorio y mantiene la pista inicial primero.
+     */
+    fun playTracks(tracks: List<PlaybackTrack>, startIndex: Int, shuffle: Boolean = false) {
         val playable = tracks.filter { it.recordingId.isNotBlank() }
         if (playable.isEmpty()) {
             _state.update { it.copy(error = "No hay pistas disponibles para reproducir.") }
@@ -235,8 +268,7 @@ class PlaybackController @Inject constructor(
 
         val action: () -> Unit = {
             controller?.let { player ->
-                // Una cola explícita se reproduce en el orden recibido.
-                player.shuffleModeEnabled = false
+                player.shuffleModeEnabled = shuffle
                 player.setMediaItems(items, index, 0L)
                 player.prepare()
                 player.play()
@@ -290,6 +322,7 @@ class PlaybackController @Inject constructor(
     }
 
     fun clearQueue() {
+        finishPlay(completed = false)
         controller?.run {
             stop()
             clearMediaItems()
@@ -304,6 +337,13 @@ class PlaybackController @Inject constructor(
     private fun refresh(player: Player, positionOnly: Boolean = false) {
         val metadata = player.currentMediaItem?.mediaMetadata
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
+        player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }?.let { id ->
+            snapshot = PlaySnapshot(
+                recordingId = id,
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                durationMs = duration,
+            )
+        }
 
         if (positionOnly) {
             _state.update {
@@ -317,6 +357,7 @@ class PlaybackController @Inject constructor(
             return
         }
 
+        val queue = queueItems(player)
         _state.update {
             it.copy(
                 title = metadata?.title?.toString(),
@@ -329,22 +370,41 @@ class PlaybackController @Inject constructor(
                 hasNext = player.hasNextMediaItem(),
                 hasPrevious = player.hasPreviousMediaItem(),
                 shuffleEnabled = player.shuffleModeEnabled,
-                queue = queueItems(player),
-                currentIndex = player.currentMediaItemIndex,
+                queue = queue,
+                currentIndex = queue.indexOfFirst { it.windowIndex == player.currentMediaItemIndex },
             )
         }
     }
 
-    private fun queueItems(player: Player): List<QueueItemUi> =
-        (0 until player.mediaItemCount).map { index ->
-            val metadata = player.getMediaItemAt(index).mediaMetadata
-            QueueItemUi(
-                mediaId = player.getMediaItemAt(index).mediaId,
-                title = metadata.title?.toString().orEmpty(),
-                artist = metadata.artist?.toString(),
+    private fun queueItems(player: Player): List<QueueItemUi> {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return emptyList()
+        val shuffle = player.shuffleModeEnabled
+        val out = ArrayList<QueueItemUi>(timeline.windowCount)
+        var windowIndex = timeline.getFirstWindowIndex(shuffle)
+        while (windowIndex != C.INDEX_UNSET) {
+            val item = player.getMediaItemAt(windowIndex)
+            out += QueueItemUi(
+                mediaId = item.mediaId,
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString(),
+                windowIndex = windowIndex,
             )
+            windowIndex = timeline.getNextWindowIndex(windowIndex, Player.REPEAT_MODE_OFF, shuffle)
         }
+        return out
+    }
 }
+
+/** Foto de la pista en curso, para cerrar la escucha al cambiar de canción. */
+private data class PlaySnapshot(
+    val recordingId: String,
+    val positionMs: Long,
+    val durationMs: Long,
+)
+
+/** Una escucha cuenta a partir de 30 s o de la mitad de la pista. */
+private const val MIN_PLAY_MS = 30_000L
 
 private fun PlaybackTrack.toMediaItem(): MediaItem =
     MediaItem.Builder()

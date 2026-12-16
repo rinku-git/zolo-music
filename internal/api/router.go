@@ -21,6 +21,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/auth"
 	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/config"
+	"github.com/fredyaranmx/musicapp/internal/history"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/library"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
@@ -61,6 +62,7 @@ type Options struct {
 	Ingest    *ingest.Service
 	Catalog   *catalog.Service
 	Library   *library.Service
+	History   *history.Service
 	Admin     *admin.Service
 	Reconcile *reconcile.Service
 	// WebUI sirve el panel React en /admin. Si es nil se omite.
@@ -154,6 +156,9 @@ func (s *server) routes() http.Handler {
 			r.Delete("/favorites/{recordingId}", s.removeFavorite)
 			r.Put("/releases/{id}/favorite", s.addReleaseFavorite)
 			r.Delete("/releases/{id}/favorite", s.removeReleaseFavorite)
+
+			r.Post("/history/plays", s.recordPlays)
+			r.Get("/history/recent", s.recentPlays)
 
 			r.Get("/playlists", s.listPlaylists)
 			r.Post("/playlists", s.createPlaylist)
