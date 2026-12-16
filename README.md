@@ -310,9 +310,21 @@ railway logs --service musicapp-api
 railway variable list --service musicapp-api --kv
 ```
 
-La base no es accesible desde internet: para comandos de administración que
-necesitan conexión (crear usuario, `set-cors`), usa la URL pública del proxy de
-Postgres (`railway variables --service Postgres`) o `railway run`.
+La base no está publicada en internet, solo en la red privada. Para comandos de
+administración desde tu máquina (crear usuario, `reconcile`, `set-cors`), el
+Postgres tiene un proxy TCP; la URL se arma con las variables del servicio:
+
+```powershell
+$pg = (railway variables --service Postgres --json | ConvertFrom-Json)
+$env:MUSICAPP_ENV = "development"   # relaja la exigencia de https en el CLI local
+$env:MUSICAPP_DATABASE_URL = "postgresql://postgres:$($pg.PGPASSWORD)@$($pg.RAILWAY_TCP_PROXY_DOMAIN):$($pg.RAILWAY_TCP_PROXY_PORT)/railway?sslmode=require"
+go run ./cmd/admin list-users
+```
+
+Validado el 2026-12-16 en Railway: migraciones 0001→0005 aplicadas por el
+pre-deploy, `/readyz` 200, login admin con TOTP, `/v1/me`, `/admin/` y CORS del
+bucket aplicado al nuevo origen. La base nace vacía; el catálogo se vuelve a
+cargar con `musicapp-sync sync`.
 
 Validado el 2026-12-13 en Render: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2. El build `0.5.0-m2` añade reconciliación, cola de revisión, candidatos, el panel React embebido en `/admin/`, la subida de MP3 desde el navegador con deduplicación por SHA-256 y la biblioteca de artistas con foto manual (variantes 320/1080 px en B2 y marcador de iniciales).
 
