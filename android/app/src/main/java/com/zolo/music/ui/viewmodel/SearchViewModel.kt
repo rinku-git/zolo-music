@@ -212,4 +212,5 @@ fun RecordingSummaryDto.toPlaybackTrack(): PlaybackTrack =
         title = title,
         artist = artists.joinToString(", ").takeIf { it.isNotBlank() },
         artUrl = artUrl,
+        durationMs = durationMs?.toLong(),
     )

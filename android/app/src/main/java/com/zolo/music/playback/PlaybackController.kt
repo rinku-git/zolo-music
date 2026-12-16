@@ -38,12 +38,15 @@ data class PlaybackTrack(
     val title: String,
     val artist: String? = null,
     val artUrl: String? = null,
+    val durationMs: Long? = null,
 )
 
 data class QueueItemUi(
     val mediaId: String,
     val title: String,
     val artist: String? = null,
+    val artUrl: String? = null,
+    val durationMs: Long? = null,
     /** Posición real en la cola de Media3; difiere del orden mostrado cuando hay aleatorio. */
     val windowIndex: Int,
 )
@@ -59,6 +62,7 @@ data class PlaybackUiState(
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val queue: List<QueueItemUi> = emptyList(),
     val currentIndex: Int = -1,
     val error: String? = null,
@@ -240,6 +244,7 @@ class PlaybackController @Inject constructor(
             artist = track.artists.joinToString(", ")
                 .ifBlank { release.albumArtist?.name.orEmpty() },
             artUrl = release.artUrl,
+            durationMs = track.durationMs?.toLong(),
         )
     }
 
@@ -331,11 +336,29 @@ class PlaybackController @Inject constructor(
         controller?.shuffleModeEnabled = enabled
     }
 
+    /** Cicla repetir: apagado → repetir todo → repetir una → apagado. */
+    fun cycleRepeatMode() {
+        val player = controller ?: return
+        player.repeatMode = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
     fun playQueueItem(index: Int) {
         val player = controller ?: return
         if (index !in 0 until player.mediaItemCount) return
         player.seekToDefaultPosition(index)
         player.play()
+    }
+
+    /** Quita una pista de la cola (no la que está sonando). */
+    fun removeQueueItem(windowIndex: Int) {
+        val player = controller ?: return
+        if (windowIndex !in 0 until player.mediaItemCount) return
+        if (windowIndex == player.currentMediaItemIndex) return
+        player.removeMediaItem(windowIndex)
     }
 
     fun clearQueue() {
@@ -389,6 +412,7 @@ class PlaybackController @Inject constructor(
                 hasNext = player.hasNextMediaItem(),
                 hasPrevious = player.hasPreviousMediaItem(),
                 shuffleEnabled = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode,
                 queue = queue,
                 currentIndex = queue.indexOfFirst { it.windowIndex == player.currentMediaItemIndex },
             )
@@ -407,6 +431,8 @@ class PlaybackController @Inject constructor(
                 mediaId = item.mediaId,
                 title = item.mediaMetadata.title?.toString().orEmpty(),
                 artist = item.mediaMetadata.artist?.toString(),
+                artUrl = item.mediaMetadata.artworkUri?.toString(),
+                durationMs = item.mediaMetadata.durationMs?.takeIf { it > 0 },
                 windowIndex = windowIndex,
             )
             windowIndex = timeline.getNextWindowIndex(windowIndex, Player.REPEAT_MODE_OFF, shuffle)
@@ -440,6 +466,7 @@ private fun PlaybackTrack.toMediaItem(): MediaItem =
                 .apply {
                     artist?.takeIf { it.isNotBlank() }?.let { setArtist(it) }
                     artUrl?.let { setArtworkUri(Uri.parse(it)) }
+                    durationMs?.takeIf { it > 0 }?.let { setDurationMs(it) }
                 }
                 .build(),
         )

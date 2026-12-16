@@ -89,6 +89,7 @@ class ArtistViewModel @Inject constructor(
                     title = track.title,
                     artist = track.artists.joinToString(", ").ifBlank { artist.name },
                     artUrl = track.artUrl ?: artist.artUrl,
+                    durationMs = track.durationMs?.toLong(),
                 )
             }
     }
@@ -132,6 +133,7 @@ class ArtistViewModel @Inject constructor(
                     title = track.title,
                     artist = track.artists.joinToString(", ").ifBlank { artist.name },
                     artUrl = track.artUrl ?: artist.artUrl,
+                    durationMs = track.durationMs?.toLong(),
                 ),
             ),
         )

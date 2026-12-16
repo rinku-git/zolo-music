@@ -113,11 +113,21 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   `disc_count` a partir de los `disc_no` de las pistas. Cada pista tiene su menú
   con favorito, descarga, fila y lista. La barra inferior y el mini-player siempre
   están visibles salvo en el reproductor y la cola.
+- **Reproductor** (`PlayerScreen`, pantalla completa): chevron abajo para cerrar,
+  “REPRODUCIENDO” centrado, botón de cola y menú `…` (agregar a una lista,
+  descargar / cancelar / quitar descarga). Fondo con la portada ambiental
+  atenuada y degradado a grafito más resplandor dorado; portada central grande
+  con crossfade al cambiar de pista; título, artista y corazón de favorito.
+  Barra de progreso fina dorada con arrastre manual, tiempo transcurrido y
+  restante (`-mm:ss`). Controles: aleatorio, anterior, play/pausa dorado de
+  72 dp (con spinner al cargar), siguiente y repetir (apagado → repetir todo →
+  repetir una). Estados vacíos y de error con el estilo Zolo.
 - **Shuffle del reproductor** alterna el orden aleatorio sobre la cola actual sin
   cortar la pista; el botón está desactivado con menos de dos pistas. El aleatorio
   del álbum usa ese mismo modo de Media3, así que su botón se enciende en dorado
   mientras la cola actual sea esa edición con aleatorio activo. La cola muestra el
-  orden de reproducción y marca “Aleatorio” en la cabecera.
+  orden de reproducción y marca “Aleatorio” (y el modo de repetición) en la
+  cabecera.
 - El mini-player ocupa todo el ancho sin esquinas redondeadas y queda pegado a
   la barra inferior; su barra de progreso dorada hace de división entre ambos.
   Incluye portada, título/artista, play/pausa, siguiente y toque para abrir el
@@ -148,8 +158,13 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
 - **Descargas** muestra el progreso, el tamaño total y las pistas disponibles
   sin conexión; permite pausar/reanudar la cola, reproducirlas y borrarlas. El
   icono de descarga también aparece en favoritos, listas, búsqueda y ediciones.
-- **Cola** muestra el orden actual, permite saltar a una pista y vaciarla. Vive
-  en el `MediaSessionService` mientras el proceso siga vivo.
+- **Cola** (`QueueScreen`, pantalla completa): filas con portada, título, artista y
+  duración; la pista actual se resalta en una tarjeta con borde y texto dorados y
+  ecualizador, las ya reproducidas se atenúan y las siguientes se ven normales.
+  Tocar una fila salta a esa pista; el menú `…` de cada fila no actual permite
+  reproducir o **quitar de la cola**; **Vaciar** pide confirmación. Estado vacío
+  con la onda de Zolo. Vive en el `MediaSessionService` mientras el proceso siga
+  vivo.
 
 ## Autenticación
 
@@ -278,7 +293,9 @@ DELETE /v1/playlists/{id}/items/{itemId}
   biblioteca.
 - La cola no se guarda entre reinicios: si el proceso muere, se pierde.
 - No se pueden añadir pistas a una lista desde la cola; sí desde el menú de
-  cada pista en ediciones, artistas, búsqueda y colecciones.
+  cada pista en ediciones, artistas, búsqueda, colecciones y desde el menú del
+  reproductor para la pista actual. El orden de la cola no se puede reordenar
+  arrastrando; sí quitar pistas individuales.
 - Las portadas usan `art_url` firmada de 60 min. Si una pantalla queda abierta
   más tiempo, Coil puede mostrar el placeholder hasta recargar.
 - El servidor puede tardar en despertar tras un despliegue; los timeouts son

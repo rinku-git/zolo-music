@@ -83,6 +83,7 @@ class PlaylistViewModel @Inject constructor(
                 title = item.recording.title,
                 artist = item.recording.artists.joinToString(", ").takeIf { it.isNotBlank() },
                 artUrl = item.recording.artUrl,
+                durationMs = item.recording.durationMs?.toLong(),
             )
         }
         playback.playTracks(tracks, start)

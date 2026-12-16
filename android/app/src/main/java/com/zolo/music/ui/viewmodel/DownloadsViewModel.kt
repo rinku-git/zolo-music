@@ -68,5 +68,6 @@ private fun List<DownloadItemUi>.toPlaybackTracks(): List<PlaybackTrack> = map {
         title = item.title,
         artist = item.artist,
         artUrl = item.artUrl,
+        durationMs = item.durationMs,
     )
 }

@@ -146,5 +146,6 @@ fun List<RecordingSummaryDto>.toPlaybackTracks(): List<PlaybackTrack> = map { re
         title = recording.title,
         artist = recording.artists.joinToString(", ").takeIf { it.isNotBlank() },
         artUrl = recording.artUrl,
+        durationMs = recording.durationMs?.toLong(),
     )
 }

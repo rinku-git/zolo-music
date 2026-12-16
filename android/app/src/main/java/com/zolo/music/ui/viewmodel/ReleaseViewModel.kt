@@ -103,6 +103,7 @@ class ReleaseViewModel @Inject constructor(
                     artist = track.artists.joinToString(", ")
                         .ifBlank { release.albumArtist?.name.orEmpty() },
                     artUrl = release.artUrl,
+                    durationMs = track.durationMs?.toLong(),
                 ),
             ),
         )
