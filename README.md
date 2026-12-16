@@ -262,10 +262,23 @@ El proyecto `zolo` tiene dos servicios:
   usuario sin privilegios). Cada push a `main` despliega automáticamente.
 - `Postgres`: PostgreSQL 18 en la red privada de Railway.
 
-`railway.json` define el build, el arranque (`/app/api`), el healthcheck
-`/readyz` y el `preDeployCommand` (`/app/admin migrate up`): las migraciones
-corren en un contenedor con la imagen nueva antes de recibir tráfico, así que
-un esquema desactualizado no llega a producción. Si fallan, el deploy se aborta.
+La infraestructura se declara en `.railway/railway.ts` (IaC de Railway) con el
+build por `Dockerfile`, el arranque (`/app/api`), el healthcheck `/readyz` y el
+`preDeploy` (`/app/admin migrate up`): las migraciones corren en un contenedor
+con la imagen nueva antes de recibir tráfico, así que un esquema desactualizado
+no llega a producción. Si fallan, el deploy se aborta. Las variables se
+gestionan en el dashboard (`variables: unmanaged`), no en el archivo.
+
+Tras cambiar `.railway/railway.ts`:
+
+```powershell
+npm install          # instala el SDK `railway` que evalúa el archivo
+railway config plan  # previsualiza los cambios
+railway config apply # los aplica
+```
+
+`railway.json` está obsoleto en Railway (deja de leerse el 2027-01-01); no
+volver a introducirlo.
 
 Variables del servicio `musicapp-api`:
 

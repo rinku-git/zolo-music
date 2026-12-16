@@ -22,6 +22,9 @@ muestra.html
 *.db-journal
 *.sqlite
 
+# Railway IaC (SDK de .railway/railway.ts)
+node_modules/
+
 # Panel admin
 web/node_modules/
 web/dist/

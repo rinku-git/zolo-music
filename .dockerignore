@@ -6,6 +6,10 @@
 docs
 web/node_modules
 web/dist
+node_modules
+package.json
+package-lock.json
+.railway
 android
 testdata
 informe.json
