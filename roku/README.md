@@ -35,7 +35,7 @@ Login → Artistas (MarkupGrid + after)
 - Si la renovación falla, se borran los tokens y se vuelve al login.
 
 La URL de la API está en `components/Worker.brs` (`apiBase()`). Apunta a staging
-(`https://musicapp-api-jf2c.onrender.com`); cámbiala para producción.
+(`https://musicapp-api-production.up.railway.app`); cámbiala para producción.
 
 ## API utilizada
 
@@ -129,7 +129,7 @@ npx --yes brighterscript@latest --no-project --root-dir .\roku `
 - Solo streaming; no hay descarga offline en Roku.
 - Sin búsqueda ni listas todavía.
 - La cola vive en memoria mientras el canal está abierto.
-- El servidor Render free puede tardar en despertar; el cliente espera hasta
+- El servidor puede tardar en despertar tras un despliegue; el cliente espera hasta
   60 segundos por petición.
 - Las URLs firmadas caducan a los 60 minutos. Cada pista pide una nueva al
   empezar; si una pista queda pausada más de ese tiempo, al reanudar puede

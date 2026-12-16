@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 // En desarrollo el panel habla con la API a través del proxy de Vite, así no
 // hace falta CORS. Apunta al staging con:
-//   $env:VITE_PROXY_TARGET = "https://musicapp-api-jf2c.onrender.com"; npm run dev
+//   $env:VITE_PROXY_TARGET = "https://musicapp-api-production.up.railway.app"; npm run dev
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = env.VITE_PROXY_TARGET || 'http://localhost:8080'

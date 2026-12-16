@@ -21,7 +21,7 @@ npm run dev
 El proxy de Vite manda `/v1` a `http://localhost:8080`. Para usar staging:
 
 ```powershell
-$env:VITE_PROXY_TARGET = "https://musicapp-api-jf2c.onrender.com"
+$env:VITE_PROXY_TARGET = "https://musicapp-api-production.up.railway.app"
 npm run dev
 ```
 
@@ -33,8 +33,8 @@ http://localhost:5173
 npm run build
 ```
 
-Vite escribe en `../internal/webui/dist`, que **se versiona**: Render compila
-solo Go y el panel viaja dentro del binario. Después:
+Vite escribe en `../internal/webui/dist`, que **se versiona**: el `Dockerfile`
+compila solo Go y el panel viaja dentro del binario. Después:
 
 ```bash
 cd ..

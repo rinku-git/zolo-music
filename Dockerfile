@@ -11,13 +11,16 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api    
  && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker \
  && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/admin  ./cmd/admin
 
-FROM gcr.io/distroless/static-debian12:nonroot
+# Alpine en vez de distroless: Railway ejecuta preDeployCommand y startCommand
+# con /bin/sh, que distroless no incluye. Añade ~10 MB.
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 app
 WORKDIR /app
 COPY --from=build /out/api    /app/api
 COPY --from=build /out/worker /app/worker
 COPY --from=build /out/admin  /app/admin
-USER nonroot:nonroot
+USER app
 EXPOSE 8080
-# CMD (no ENTRYPOINT) para que los procesos de Fly.io puedan sobrescribirlo
-# con /app/worker o /app/admin sin quedar prefijados por /app/api.
+# CMD (no ENTRYPOINT) para que Railway y docker puedan sobrescribirlo con
+# /app/worker o /app/admin sin quedar prefijados por /app/api.
 CMD ["/app/api"]

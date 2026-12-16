@@ -8,7 +8,7 @@ plugins {
 }
 
 val rawApiBaseUrl = (project.findProperty("zoloApiBaseUrl") as String?)
-    ?: "https://musicapp-api-jf2c.onrender.com/"
+    ?: "https://musicapp-api-production.up.railway.app/"
 val apiBaseUrl = if (rawApiBaseUrl.endsWith("/")) rawApiBaseUrl else "$rawApiBaseUrl/"
 
 android {

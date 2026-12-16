@@ -6,7 +6,7 @@ sub init()
 end sub
 
 function apiBase() as string
-    return "https://musicapp-api-jf2c.onrender.com"
+    return "https://musicapp-api-production.up.railway.app"
 end function
 
 function apiTimeoutMs() as integer

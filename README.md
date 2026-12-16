@@ -16,7 +16,7 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 | Hito | Estado |
 |---|---|
 | M0 — auditoría de metadatos | ✅ |
-| M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging Render |
+| M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging (Railway) |
 | M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin, panel React, subida a B2 e imágenes de artista |
 | Cliente Roku — Zolo | 🟡 MVP implementado; falta probar en hardware |
 | Cliente Android — Zolo | 🟡 MVP de streaming en `android/`; falta validar en dispositivo |
@@ -102,14 +102,14 @@ npm run dev          # http://localhost:5173
 ```
 
 Vite hace proxy de `/v1` a `http://localhost:8080`. Para apuntar a staging:
-`$env:VITE_PROXY_TARGET = "https://musicapp-api-jf2c.onrender.com"; npm run dev`.
+`$env:VITE_PROXY_TARGET = "https://musicapp-api-production.up.railway.app"; npm run dev`.
 
-`internal/webui/dist` se versiona a propósito: Render compila solo Go y así el
-despliegue del panel viaja con el de la API. Recuerda `npm run build` y commitear
-el resultado cuando cambies la UI.
+`internal/webui/dist` se versiona a propósito: el `Dockerfile` compila solo Go y
+así el despliegue del panel viaja con el de la API. Recuerda `npm run build` y
+commitear el resultado cuando cambies la UI.
 
 Desde **Subir música** el panel calcula el SHA-256 en el navegador, pide una URL
-firmada y sube el MP3 directo a B2 (sin pasar el audio por Render). Después
+firmada y sube el MP3 directo a B2 (sin pasar el audio por la API). Después
 `POST /v1/admin/uploads/complete` descarga el objeto, valida el hash, extrae
 etiquetas/carátula con el mismo parser que el CLI y registra el catálogo. La CSP
 del panel autoriza el origen de `MUSICAPP_B2_ENDPOINT` y el bucket necesita la
@@ -122,7 +122,7 @@ go run ./cmd/admin list-users
 go run ./cmd/admin reset-password --username admin
 go run ./cmd/admin disable-user --username alguien
 go run ./cmd/admin reconcile
-go run ./cmd/admin set-cors --origins https://musicapp-api-jf2c.onrender.com
+go run ./cmd/admin set-cors --origins https://musicapp-api-production.up.railway.app
 go run ./cmd/worker
 ```
 
@@ -250,43 +250,63 @@ curl -L -H "Authorization: Bearer $TOKEN" \
 
 ---
 
-## Despliegue en Render (staging)
+## Despliegue en Railway
 
-Staging actual: **https://musicapp-api-jf2c.onrender.com**
+Staging: **https://musicapp-api-production.up.railway.app**
 
-Panel admin: **https://musicapp-api-jf2c.onrender.com/admin/** (mismo binario, sin CORS).
+Panel admin: **https://musicapp-api-production.up.railway.app/admin/** (mismo binario, sin CORS).
 
-El repo incluye `render.yaml` con runtime nativo de Go, Postgres 17 y health check `/readyz`.
+El proyecto `zolo` tiene dos servicios:
 
-1. Sube el repositorio a GitHub.
-2. En Render: **New → Blueprint**, elige el repo y aplica `render.yaml`.
-3. Revisa en **Environment** que `MUSICAPP_B2_KEY_ID` y `MUSICAPP_B2_APP_KEY` tengan valor. El prompt de `sync: false` puede dejarlas vacías; si la API arranca con "claves obligatorias en producción", edítalas y guarda.
-4. Aplica las migraciones desde tu máquina con la **External Database URL** (Render → base de datos → *Connect*):
-   ```powershell
-   $env:MUSICAPP_DATABASE_URL = "postgresql://...@....oregon-postgres.render.com/musicapp?sslmode=require"
-   go run ./cmd/admin migrate up
-   go run ./cmd/admin create-user --username fredyaranmx --role admin
-   go run ./cmd/admin set-cors --origins https://musicapp-api-jf2c.onrender.com
-   ```
-   Render rechaza `sslmode=disable`; añade `?sslmode=require` si la URL no lo trae. El `.env` local no pisa esa variable porque ya viene definida en el entorno.
-   El `initialDeployHook` no es fiable en free (puede correr antes de que existan los secretos), así que las migraciones se lanzan manualmente.
-   `set-cors` necesita las credenciales de B2 en el entorno local y aplica la regla al bucket; repítelo si cambias el origen del panel.
-5. Verifica:
-   ```bash
-   curl https://musicapp-api-jf2c.onrender.com/healthz
-   curl https://musicapp-api-jf2c.onrender.com/readyz
-   ```
+- `musicapp-api`: construido desde el repo de GitHub con el `Dockerfile` (Alpine,
+  usuario sin privilegios). Cada push a `main` despliega automáticamente.
+- `Postgres`: PostgreSQL 18 en la red privada de Railway.
 
-Render usa `/readyz` como health check del deploy, así que un deploy solo queda live si Postgres y B2 responden.
+`railway.json` define el build, el arranque (`/app/api`), el healthcheck
+`/readyz` y el `preDeployCommand` (`/app/admin migrate up`): las migraciones
+corren en un contenedor con la imagen nueva antes de recibir tráfico, así que
+un esquema desactualizado no llega a producción. Si fallan, el deploy se aborta.
 
-Validado el 2026-12-13: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2. El build `0.5.0-m2` añade reconciliación, cola de revisión, candidatos, el panel React embebido en `/admin/`, la subida de MP3 desde el navegador con deduplicación por SHA-256 y la biblioteca de artistas con foto manual (variantes 320/1080 px en B2 y marcador de iniciales).
+Variables del servicio `musicapp-api`:
 
-Notas del plan free:
+| Variable | Valor |
+| --- | --- |
+| `MUSICAPP_ENV` | `production` |
+| `MUSICAPP_DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+| `MUSICAPP_PUBLIC_BASE_URL` | `https://musicapp-api-production.up.railway.app` |
+| `MUSICAPP_CORS_ORIGINS` | `https://musicapp-api-production.up.railway.app` |
+| `MUSICAPP_JWT_SECRET` | 32 bytes aleatorios (64 hex) |
+| `MUSICAPP_JWT_ISSUER` | `musicapp` |
+| `MUSICAPP_ACCESS_TTL_MINUTES` | `15` |
+| `MUSICAPP_REFRESH_TTL_DAYS` | `60` |
+| `MUSICAPP_B2_ENDPOINT` | `https://s3.us-east-005.backblazeb2.com` |
+| `MUSICAPP_B2_REGION` | `us-east-005` |
+| `MUSICAPP_B2_BUCKET` | `musicapp-dev` |
+| `MUSICAPP_B2_PATH_STYLE` | `true` |
+| `MUSICAPP_B2_KEY_ID` | credencial B2 |
+| `MUSICAPP_B2_APP_KEY` | credencial B2 |
 
-- El servicio duerme tras 15 minutos sin tráfico; la primera petición tarda ~1 minuto en despertarlo.
-- El Postgres free tiene 1 GB, expira a los 30 días y no tiene backups. Para algo permanente, súbelo a un plan de pago (por ejemplo `0.5c-1g`) antes de que expire.
-- No hay shell ni `preDeployCommand`. Para migraciones posteriores, ejecuta `admin migrate up` desde local apuntando a la URL externa y luego redespliega.
-- `MUSICAPP_PUBLIC_BASE_URL` debe ser la URL pública real; si Render asigna otra, actualízala en el dashboard y en `render.yaml`.
+El puerto lo inyecta Railway en `PORT`; `config.Load` ya lo respeta.
+
+Altas y mantenimiento (requieren el CLI `railway` y estar logueado):
+
+```powershell
+railway link                      # si no está enlazado el directorio
+railway status
+railway logs --service musicapp-api
+railway variable list --service musicapp-api --kv
+```
+
+La base no es accesible desde internet: para comandos de administración que
+necesitan conexión (crear usuario, `set-cors`), usa la URL pública del proxy de
+Postgres (`railway variables --service Postgres`) o `railway run`.
+
+Validado el 2026-12-13 en Render: `/readyz` 200, login admin con TOTP, `/v1/me`, `/v1/admin/users` y una ingesta completa (check → presign → PUT a B2 → complete idempotente). También se validó M2 en staging: `musicapp-sync sync` real con carátula incrustada, búsqueda, detalle de edición y `stream` con 302 a B2. El build `0.5.0-m2` añade reconciliación, cola de revisión, candidatos, el panel React embebido en `/admin/`, la subida de MP3 desde el navegador con deduplicación por SHA-256 y la biblioteca de artistas con foto manual (variantes 320/1080 px en B2 y marcador de iniciales).
+
+Notas:
+
+- Railway no trae backups automáticos de Postgres; conviene un `pg_dump` nocturno
+  (pendiente).
 - Para producción usa un bucket B2 distinto de `musicapp-dev`.
 
 ---
@@ -328,7 +348,7 @@ puedes interrumpir y relanzar sin repetir trabajo.
 ```bash
 go run ./cmd/sync sync \
   --root "D:\Musica" \
-  --api https://musicapp-api-jf2c.onrender.com \
+  --api https://musicapp-api-production.up.railway.app \
   --concurrency 4
 ```
 
@@ -338,7 +358,7 @@ La contraseña y el código TOTP se piden por consola. Para automatizar:
 $env:MUSICAPP_USERNAME = "fredyaranmx"
 $env:MUSICAPP_PASSWORD = "..."
 $env:MUSICAPP_TOTP = "123456"
-go run ./cmd/sync sync --root "D:\Musica" --api https://musicapp-api-jf2c.onrender.com
+go run ./cmd/sync sync --root "D:\Musica" --api https://musicapp-api-production.up.railway.app
 ```
 
 Opciones útiles:
