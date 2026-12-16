@@ -68,7 +68,7 @@ fun SearchScreen(
         }
     }
 
-    if (pickerState.recording != null) {
+    if (pickerState.isOpen) {
         AddRecordingSheet(
             state = pickerState,
             onDismiss = pickerViewModel::dismiss,

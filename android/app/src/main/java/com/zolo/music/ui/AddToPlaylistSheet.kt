@@ -65,13 +65,13 @@ fun AddRecordingSheet(
         ) {
             val recording = state.recording
             Text(
-                text = recording?.title ?: "Pista",
+                text = state.title.ifBlank { "Pista" },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val artists = recording?.artists?.joinToString(", ").orEmpty()
+            val artists = state.subtitle
             if (artists.isNotBlank()) {
                 Text(
                     text = artists,
@@ -82,41 +82,43 @@ fun AddRecordingSheet(
 
             Spacer(Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !state.working, onClick = onToggleFavorite)
-                    .padding(vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = if (state.isFavorite) {
-                        Icons.Filled.Favorite
-                    } else {
-                        Icons.Filled.FavoriteBorder
-                    },
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = if (state.isFavorite) {
-                        "Quitar de favoritos"
-                    } else {
-                        "Agregar a favoritos"
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                if (state.loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+            if (recording != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !state.working, onClick = onToggleFavorite)
+                        .padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (state.isFavorite) {
+                            Icons.Filled.Favorite
+                        } else {
+                            Icons.Filled.FavoriteBorder
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
                     )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = if (state.isFavorite) {
+                            "Quitar de favoritos"
+                        } else {
+                            "Agregar a favoritos"
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (state.loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
                 }
-            }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
 
             Text(
                 text = "Añadir a una lista",

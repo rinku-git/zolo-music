@@ -59,6 +59,12 @@ interface ZoloApi {
     @DELETE("v1/favorites/{id}")
     suspend fun removeFavorite(@Path("id") recordingId: String)
 
+    @PUT("v1/releases/{id}/favorite")
+    suspend fun addReleaseFavorite(@Path("id") releaseId: String)
+
+    @DELETE("v1/releases/{id}/favorite")
+    suspend fun removeReleaseFavorite(@Path("id") releaseId: String)
+
     @GET("v1/playlists")
     suspend fun playlists(): PlaylistsResponseDto
 

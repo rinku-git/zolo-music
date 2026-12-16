@@ -96,7 +96,7 @@ fun HomeScreen(
 private fun HomeContent(
     user: SessionUser,
     ui: HomeUiState,
-    recents: List<RecentTrack>,
+    recents: List<RecentTrack>?,
     onLogout: () -> Unit,
     onReleaseClick: (String) -> Unit,
     onPlayRecent: (RecentTrack) -> Unit,
@@ -252,7 +252,16 @@ private fun SectionTitle(title: String) {
 }
 
 @Composable
-private fun RecentRail(tracks: List<RecentTrack>, onPlay: (RecentTrack) -> Unit) {
+private fun RecentRail(tracks: List<RecentTrack>?, onPlay: (RecentTrack) -> Unit) {
+    if (tracks == null) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(3) { SkeletonCard() }
+        }
+        return
+    }
     if (tracks.isEmpty()) {
         Row(
             modifier = Modifier

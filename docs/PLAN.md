@@ -618,8 +618,10 @@ cuando el catálogo lo exija.
 ```
 Inicio:      Escuchado recientemente | Recién agregados
 Artista:     ediciones → pistas
-Edición:     pistas, carátula, año, sello
-Cola:        orden actual, saltar, vaciar
+Edición:     tipo (Álbum/Sencillo/EP), reproducir, aleatorio, guardar en biblioteca,
+             descargar (toggle), agregar a la fila/lista, favoritos por pista
+Cola:        orden actual, saltar, vaciar; aleatorio del reproductor sobre la cola
+Navegación:  barra inferior y mini player visibles en todas las pantallas salvo reproductor y cola
 Buscar:      en construcción
 Biblioteca:  en construcción (favoritos, listas y descargas ya existen en código)
 Ajustes:     en construcción

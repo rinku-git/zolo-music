@@ -87,8 +87,19 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   El avatar abre el menú con **Cerrar sesión**; la campana avisa que todavía no
   hay notificaciones.
 - **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
-- El mini-player aparece sobre la navegación cuando hay una pista activa, con
-  pausa/reanudar, siguiente, cola y toque para abrir el reproductor completo.
+- **Detalle de álbum/sencillo/EP** (`ReleaseScreen`): la cabecera muestra el tipo
+  (Álbum, Sencillo, EP…), reproducir, aleatorio (reemplaza la cola con el álbum
+  mezclado), guardar en la biblioteca (favorito del álbum, `PUT/DELETE
+  /v1/releases/{id}/favorite`), descargar con toggle, y el menú `…` con agregar a
+  la fila, agregar a una lista e ir al artista. Cada pista tiene su menú con
+  favorito, descarga, fila y lista. La barra inferior y el mini-player siempre
+  están visibles salvo en el reproductor y la cola.
+- **Shuffle del reproductor** alterna el orden aleatorio sobre la cola actual sin
+  cortar la pista; el botón está desactivado con menos de dos pistas.
+- El mini-player ocupa todo el ancho sin esquinas redondeadas y queda pegado a
+  la barra inferior; su barra de progreso dorada hace de división entre ambos.
+  Incluye portada, título/artista, play/pausa, siguiente y toque para abrir el
+  reproductor completo.
 - Las pistas sin archivo (`has_file=false`) se muestran deshabilitadas.
 - **Buscar** filtra con 350 ms de espera y sin resultados vacíos; tocar una
   pista encola el resto de resultados de esa búsqueda. El icono de la fila abre

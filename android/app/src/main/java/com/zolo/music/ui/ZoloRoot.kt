@@ -22,6 +22,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +50,8 @@ import com.zolo.music.ui.viewmodel.AuthViewModel
 import com.zolo.music.ui.viewmodel.PlayerViewModel
 
 private val TopLevelRoutes = setOf("home", "search", "library", "settings")
+// Pantallas a pantalla completa: sin barra inferior ni mini reproductor.
+private val FullScreenRoutes = setOf("player", "queue")
 
 @Composable
 fun ZoloRoot(authViewModel: AuthViewModel = hiltViewModel()) {
@@ -96,12 +101,16 @@ private fun MainNavigation(
     val route = backStackEntry?.destination?.route
     val playback by playerViewModel.state.collectAsStateWithLifecycle()
 
-    val showBottomBar = route == null || route in TopLevelRoutes
+    // La pestaña resaltada es la de origen mientras se navega dentro de un detalle.
+    var activeTab by rememberSaveable { mutableStateOf("home") }
+    if (route != null && route in TopLevelRoutes) activeTab = route
+
+    val showChrome = route !in FullScreenRoutes
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding()),
+            .then(if (showChrome) Modifier else Modifier.navigationBarsPadding()),
     ) {
         NavHost(
             navController = navController,
@@ -145,19 +154,18 @@ private fun MainNavigation(
             }
         }
 
-        if (route != "player" && route != "queue" && playback.title != null) {
+        if (showChrome && playback.title != null) {
             MiniPlayer(
                 state = playback,
                 onOpen = { navController.navigate("player") },
                 onToggle = playerViewModel::toggle,
                 onNext = playerViewModel::next,
-                onQueue = { navController.navigate("queue") },
             )
         }
 
-        if (showBottomBar) {
+        if (showChrome) {
             ZoloBottomBar(
-                currentRoute = route ?: "home",
+                currentRoute = activeTab,
                 onNavigate = { target ->
                     navController.navigate(target) {
                         popUpTo(navController.graph.findStartDestination().id) { saveState = true }

@@ -99,6 +99,9 @@ type ReleaseTrack struct {
 type ReleaseDetail struct {
 	Release
 	Tracks []ReleaseTrack `json:"tracks"`
+	// Favorited indica si la edición está guardada en la biblioteca del usuario
+	// que hace la petición. El catálogo no conoce usuarios: lo rellena la API.
+	Favorited bool `json:"favorited"`
 }
 
 // Appearance describe una edición donde aparece una grabación.

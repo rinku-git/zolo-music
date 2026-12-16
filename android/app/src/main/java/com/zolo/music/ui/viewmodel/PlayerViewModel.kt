@@ -15,6 +15,7 @@ class PlayerViewModel @Inject constructor(
     val state: StateFlow<PlaybackUiState> = controller.state
 
     fun toggle() = controller.toggle()
+    fun toggleShuffle() = controller.setShuffleEnabled(!controller.state.value.shuffleEnabled)
     fun next() = controller.next()
     fun previous() = controller.previous()
     fun seekTo(positionMs: Long) = controller.seekTo(positionMs)

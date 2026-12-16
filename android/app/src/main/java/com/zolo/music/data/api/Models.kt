@@ -102,6 +102,7 @@ data class ReleaseDetailDto(
     @SerialName("has_art") val hasArt: Boolean = false,
     @SerialName("art_url") val artUrl: String? = null,
     val tracks: List<ReleaseTrackDto> = emptyList(),
+    val favorited: Boolean = false,
 )
 
 @Serializable

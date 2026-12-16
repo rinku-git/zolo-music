@@ -195,6 +195,17 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 	rels := []catalog.Release{release.Release}
 	s.attachReleaseArts(r.Context(), rels)
 	release.Release = rels[0]
+	if s.opts.Library != nil {
+		if userID, ok := currentUserID(r); ok {
+			favorited, err := s.opts.Library.IsReleaseFavorite(r.Context(), userID, release.ID)
+			if err != nil {
+				s.log.Error("library", "op", "consultar favorito de edición",
+					"release", release.ID, "error", err)
+			} else {
+				release.Favorited = favorited
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, release)
 }
 

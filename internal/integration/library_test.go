@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fredyaranmx/musicapp/internal/auth"
+	"github.com/fredyaranmx/musicapp/internal/catalog"
 	"github.com/fredyaranmx/musicapp/internal/library"
 	"github.com/fredyaranmx/musicapp/pkg/normalize"
 )
@@ -181,6 +182,65 @@ func TestLibraryHTTPFlowAgainstPostgres(t *testing.T) {
 	}
 	if len(favPage.Favorites) != 0 {
 		t.Fatalf("favoritos tras borrar = %+v", favPage.Favorites)
+	}
+
+	// Biblioteca de álbumes: el flag viaja en el detalle y es por usuario.
+	if rr = doJSON(t, h, http.MethodPut,
+		"/v1/releases/"+releaseID+"/favorite", "", nil); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("biblioteca de álbumes sin token = %d", rr.Code)
+	}
+	rr = doJSON(t, h, http.MethodGet, "/v1/releases/"+releaseID, bearer, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("detalle de edición = %d: %s", rr.Code, rr.Body.String())
+	}
+	var releaseDetail catalog.ReleaseDetail
+	if err := json.Unmarshal(rr.Body.Bytes(), &releaseDetail); err != nil {
+		t.Fatal(err)
+	}
+	if releaseDetail.Favorited {
+		t.Fatalf("la edición no debería estar en la biblioteca: %+v", releaseDetail)
+	}
+	for i := 0; i < 2; i++ {
+		rr = doJSON(t, h, http.MethodPut, "/v1/releases/"+releaseID+"/favorite", bearer, nil)
+		if rr.Code != http.StatusNoContent {
+			t.Fatalf("guardar edición #%d = %d: %s", i, rr.Code, rr.Body.String())
+		}
+	}
+	if rr = doJSON(t, h, http.MethodPut,
+		"/v1/releases/00000000-0000-0000-0000-000000000000/favorite", bearer, nil); rr.Code != http.StatusNotFound {
+		t.Fatalf("edición inexistente en biblioteca = %d", rr.Code)
+	}
+	if rr = doJSON(t, h, http.MethodPut, "/v1/releases/no-es-uuid/favorite", bearer, nil); rr.Code != http.StatusBadRequest {
+		t.Fatalf("edición con id inválido = %d", rr.Code)
+	}
+
+	rr = doJSON(t, h, http.MethodGet, "/v1/releases/"+releaseID, bearer, nil)
+	if err := json.Unmarshal(rr.Body.Bytes(), &releaseDetail); err != nil {
+		t.Fatal(err)
+	}
+	if !releaseDetail.Favorited {
+		t.Fatalf("la edición debería estar en la biblioteca: %+v", releaseDetail)
+	}
+	if len(releaseDetail.Tracks) != 1 {
+		t.Fatalf("pistas de la edición = %d", len(releaseDetail.Tracks))
+	}
+	rr = doJSON(t, h, http.MethodGet, "/v1/releases/"+releaseID, otherLogin.AccessToken, nil)
+	if err := json.Unmarshal(rr.Body.Bytes(), &releaseDetail); err != nil {
+		t.Fatal(err)
+	}
+	if releaseDetail.Favorited {
+		t.Fatalf("otro usuario ve la edición en su biblioteca: %+v", releaseDetail)
+	}
+	if rr = doJSON(t, h, http.MethodDelete,
+		"/v1/releases/"+releaseID+"/favorite", bearer, nil); rr.Code != http.StatusNoContent {
+		t.Fatalf("quitar edición de biblioteca = %d", rr.Code)
+	}
+	rr = doJSON(t, h, http.MethodGet, "/v1/releases/"+releaseID, bearer, nil)
+	if err := json.Unmarshal(rr.Body.Bytes(), &releaseDetail); err != nil {
+		t.Fatal(err)
+	}
+	if releaseDetail.Favorited {
+		t.Fatalf("la edición sigue en la biblioteca: %+v", releaseDetail)
 	}
 
 	// Listas: crear, añadir, leer, renombrar y borrar.

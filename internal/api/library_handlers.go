@@ -95,6 +95,48 @@ func (s *server) addFavorite(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// addReleaseFavorite guarda una edición completa en la biblioteca del usuario.
+func (s *server) addReleaseFavorite(w http.ResponseWriter, r *http.Request) {
+	if !s.libraryReady(w) {
+		return
+	}
+	userID, ok := currentUserID(r)
+	if !ok {
+		writeProblem(w, http.StatusUnauthorized, "unauthorized", "no autenticado")
+		return
+	}
+	releaseID := chi.URLParam(r, "id")
+	if badUUID(w, releaseID) {
+		return
+	}
+	if err := s.opts.Library.AddReleaseFavorite(r.Context(), userID, releaseID); err != nil {
+		s.writeLibraryError(w, "agregar favorito de edición", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeReleaseFavorite quita una edición de la biblioteca del usuario.
+func (s *server) removeReleaseFavorite(w http.ResponseWriter, r *http.Request) {
+	if !s.libraryReady(w) {
+		return
+	}
+	userID, ok := currentUserID(r)
+	if !ok {
+		writeProblem(w, http.StatusUnauthorized, "unauthorized", "no autenticado")
+		return
+	}
+	releaseID := chi.URLParam(r, "id")
+	if badUUID(w, releaseID) {
+		return
+	}
+	if err := s.opts.Library.RemoveReleaseFavorite(r.Context(), userID, releaseID); err != nil {
+		s.writeLibraryError(w, "quitar favorito de edición", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) removeFavorite(w http.ResponseWriter, r *http.Request) {
 	if !s.libraryReady(w) {
 		return

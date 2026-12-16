@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zolo.music.ui.theme.ZoloGold
 import com.zolo.music.ui.viewmodel.PlayerViewModel
 
 @Composable
@@ -66,6 +68,7 @@ fun PlayerScreen(
                 onToggle = viewModel::toggle,
                 onNext = viewModel::next,
                 onPrevious = viewModel::previous,
+                onToggleShuffle = viewModel::toggleShuffle,
                 onSeek = viewModel::seekTo,
                 onClearError = viewModel::clearError,
             )
@@ -79,6 +82,7 @@ private fun PlayerContent(
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onToggleShuffle: () -> Unit,
     onSeek: (Long) -> Unit,
     onClearError: () -> Unit,
 ) {
@@ -160,6 +164,15 @@ private fun PlayerContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
+            IconButton(onClick = onToggleShuffle, enabled = state.queue.size > 1) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = "Aleatorio",
+                    tint = if (state.shuffleEnabled) ZoloGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             IconButton(
                 onClick = onPrevious,
                 enabled = state.hasPrevious,
