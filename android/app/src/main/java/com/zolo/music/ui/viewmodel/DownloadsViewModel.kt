@@ -44,13 +44,13 @@ class DownloadsViewModel @Inject constructor(
         val completed = state.value.completed
         val start = completed.indexOfFirst { it.recordingId == item.recordingId }
         if (start < 0) return
-        playback.playTracks(completed.toPlaybackTracks(), start)
+        playback.playTracks(completed.toPlaybackTracks(), start, source = "Descargas")
     }
 
     fun playAll() {
         val completed = state.value.completed
         if (completed.isEmpty()) return
-        playback.playTracks(completed.toPlaybackTracks(), 0)
+        playback.playTracks(completed.toPlaybackTracks(), 0, source = "Descargas")
     }
 }
 

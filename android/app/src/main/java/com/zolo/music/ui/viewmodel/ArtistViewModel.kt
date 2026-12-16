@@ -94,23 +94,35 @@ class ArtistViewModel @Inject constructor(
             }
     }
 
+    private fun sourceLabel(): String? =
+        _state.value.artist?.let { "Artista · ${it.name}" }
+
     /** Reproduce desde una pista de Populares, reemplazando la cola actual. */
     fun play(index: Int) {
         val playable = playbackTracks()
         if (playable.isEmpty()) return
-        playback.playTracks(playable, index.coerceIn(0, playable.lastIndex))
+        playback.playTracks(
+            playable,
+            index.coerceIn(0, playable.lastIndex),
+            source = sourceLabel(),
+        )
     }
 
     fun playAll() {
         val playable = playbackTracks()
         if (playable.isEmpty()) return
-        playback.playTracks(playable, 0)
+        playback.playTracks(playable, 0, source = sourceLabel())
     }
 
     fun shuffle() {
         val playable = playbackTracks()
         if (playable.isEmpty()) return
-        playback.playTracks(playable, playable.indices.random(), shuffle = true)
+        playback.playTracks(
+            playable,
+            playable.indices.random(),
+            shuffle = true,
+            source = sourceLabel(),
+        )
     }
 
     fun enqueueAll() {
@@ -119,7 +131,7 @@ class ArtistViewModel @Inject constructor(
             _state.update { it.copy(message = "Este artista no tiene pistas disponibles.") }
             return
         }
-        playback.enqueueTracks(playable)
+        playback.enqueueTracks(playable, source = sourceLabel())
         _state.update { it.copy(message = "Pistas del artista agregadas a la fila.") }
     }
 
@@ -136,6 +148,7 @@ class ArtistViewModel @Inject constructor(
                     durationMs = track.durationMs?.toLong(),
                 ),
             ),
+            source = sourceLabel(),
         )
         _state.update { it.copy(message = "“${track.title}” agregada a la fila.") }
     }

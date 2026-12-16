@@ -66,30 +66,41 @@ class CollectionViewModel @Inject constructor(
     private fun playable(): List<RecordingSummaryDto> =
         _state.value.collection?.recordings.orEmpty().filter { it.hasFile && it.id.isNotBlank() }
 
+    private fun sourceLabel(): String? {
+        val collection = _state.value.collection ?: return null
+        val kindLabel = if (collection.kind == "mood") "Estado de ánimo" else "Género"
+        return "$kindLabel · ${collection.title}"
+    }
+
     fun play(index: Int) {
         val recordings = _state.value.collection?.recordings.orEmpty()
         val selected = recordings.getOrNull(index) ?: return
         val tracks = playable()
         val start = tracks.indexOfFirst { it.id == selected.id }
         if (start < 0) return
-        playback.playTracks(tracks.map { it.toPlaybackTrack() }, start)
+        playback.playTracks(tracks.map { it.toPlaybackTrack() }, start, source = sourceLabel())
     }
 
     fun playAll() {
         val tracks = playable()
         if (tracks.isEmpty()) return
-        playback.playTracks(tracks.map { it.toPlaybackTrack() }, 0)
+        playback.playTracks(tracks.map { it.toPlaybackTrack() }, 0, source = sourceLabel())
     }
 
     fun shuffle() {
         val tracks = playable()
         if (tracks.isEmpty()) return
-        playback.playTracks(tracks.map { it.toPlaybackTrack() }, tracks.indices.random(), shuffle = true)
+        playback.playTracks(
+            tracks.map { it.toPlaybackTrack() },
+            tracks.indices.random(),
+            shuffle = true,
+            source = sourceLabel(),
+        )
     }
 
     fun enqueueTrack(recording: RecordingSummaryDto) {
         if (!recording.hasFile || recording.id.isBlank()) return
-        playback.enqueueTracks(listOf(recording.toPlaybackTrack()))
+        playback.enqueueTracks(listOf(recording.toPlaybackTrack()), source = sourceLabel())
         _state.update { it.copy(message = "“${recording.title}” agregada a la fila.") }
     }
 

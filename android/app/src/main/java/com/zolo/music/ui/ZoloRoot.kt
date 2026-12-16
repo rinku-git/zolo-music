@@ -1,5 +1,12 @@
 package com.zolo.music.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,6 +123,10 @@ private fun MainNavigation(
             navController = navController,
             startDestination = "home",
             modifier = Modifier.weight(1f),
+            enterTransition = { fadeIn(animationSpec = tween(200)) },
+            exitTransition = { fadeOut(animationSpec = tween(200)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(200)) },
+            popExitTransition = { fadeOut(animationSpec = tween(200)) },
         ) {
             composable("home") {
                 HomeScreen(
@@ -148,14 +159,38 @@ private fun MainNavigation(
                     onArtistClick = { navController.navigate("artist/$it") },
                 )
             }
-            composable("player") {
+            composable(
+                route = "player",
+                enterTransition = {
+                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) +
+                        fadeIn(animationSpec = tween(200))
+                },
+                exitTransition = { fadeOut(animationSpec = tween(180)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(200)) },
+                popExitTransition = {
+                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(280)) +
+                        fadeOut(animationSpec = tween(220))
+                },
+            ) {
                 PlayerScreen(
                     onBack = { navController.popBackStack() },
                     onOpenQueue = { navController.navigate("queue") },
                     viewModel = playerViewModel,
                 )
             }
-            composable("queue") {
+            composable(
+                route = "queue",
+                enterTransition = {
+                    slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(260)) +
+                        fadeIn(animationSpec = tween(200))
+                },
+                exitTransition = { fadeOut(animationSpec = tween(180)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(200)) },
+                popExitTransition = {
+                    slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(240)) +
+                        fadeOut(animationSpec = tween(180))
+                },
+            ) {
                 QueueScreen(onBack = { navController.popBackStack() })
             }
             composable("playlist/{playlistId}") {

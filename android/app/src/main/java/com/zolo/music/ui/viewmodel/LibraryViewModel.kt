@@ -109,7 +109,7 @@ class LibraryViewModel @Inject constructor(
         val playable = favorites.filter { it.hasFile }
         val start = playable.indexOfFirst { it.id == selected.id }
         if (start < 0) return
-        playback.playTracks(playable.toPlaybackTracks(), start)
+        playback.playTracks(playable.toPlaybackTracks(), start, source = "Favoritos")
     }
 
     fun createPlaylist(title: String) {

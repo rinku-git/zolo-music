@@ -164,7 +164,11 @@ class SearchViewModel @Inject constructor(
         val playable = recordings.filter { it.hasFile && it.id.isNotBlank() }
         val start = playable.indexOfFirst { it.id == selected.id }
         if (start < 0) return
-        playback.playTracks(playable.map { it.toPlaybackTrack() }, start)
+        playback.playTracks(
+            playable.map { it.toPlaybackTrack() },
+            start,
+            source = SEARCH_SOURCE,
+        )
     }
 
     fun toggleTrackFavorite(recordingId: String) {
@@ -197,12 +201,16 @@ class SearchViewModel @Inject constructor(
 
     fun enqueueTrack(recording: RecordingSummaryDto) {
         if (!recording.hasFile || recording.id.isBlank()) return
-        playback.enqueueTracks(listOf(recording.toPlaybackTrack()))
+        playback.enqueueTracks(listOf(recording.toPlaybackTrack()), source = SEARCH_SOURCE)
         _state.update { it.copy(message = "“${recording.title}” agregada a la fila.") }
     }
 
     fun clearMessage() {
         _state.update { it.copy(message = null) }
+    }
+
+    private companion object {
+        const val SEARCH_SOURCE = "Resultados de búsqueda"
     }
 }
 

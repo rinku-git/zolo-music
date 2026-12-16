@@ -10,6 +10,7 @@ import com.zolo.music.data.api.ReleaseTrackDto
 import com.zolo.music.data.userMessage
 import com.zolo.music.playback.PlaybackController
 import com.zolo.music.playback.PlaybackTrack
+import com.zolo.music.ui.releaseTypeLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -68,27 +69,30 @@ class ReleaseViewModel @Inject constructor(
         }
     }
 
+    private fun releaseSource(release: ReleaseDetailDto): String =
+        "${releaseTypeLabel(release.type)} · ${release.title}"
+
     fun play(index: Int) {
         val release = _state.value.release ?: return
-        playback.playRelease(release, release.tracks, index)
+        playback.playRelease(release, release.tracks, index, source = releaseSource(release))
     }
 
     fun playAll() {
         val release = _state.value.release ?: return
         val index = release.tracks.indexOfFirst { it.hasFile }
         if (index >= 0) {
-            playback.playRelease(release, release.tracks, index)
+            playback.playRelease(release, release.tracks, index, source = releaseSource(release))
         }
     }
 
     fun shuffle() {
         val release = _state.value.release ?: return
-        playback.playReleaseShuffled(release, release.tracks)
+        playback.playReleaseShuffled(release, release.tracks, source = releaseSource(release))
     }
 
     fun enqueue() {
         val release = _state.value.release ?: return
-        playback.enqueueRelease(release, release.tracks)
+        playback.enqueueRelease(release, release.tracks, source = releaseSource(release))
         _state.update { it.copy(message = "Edición agregada a la fila.") }
     }
 
@@ -106,6 +110,7 @@ class ReleaseViewModel @Inject constructor(
                     durationMs = track.durationMs?.toLong(),
                 ),
             ),
+            source = releaseSource(release),
         )
         _state.update { it.copy(message = "“${track.title}” agregada a la fila.") }
     }

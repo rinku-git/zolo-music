@@ -16,6 +16,7 @@ coroutines = "1.9.0"
 datastore = "1.1.1"
 media3 = "1.5.1"
 coil = "3.0.4"
+palette = "1.0.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -47,6 +48,7 @@ media3-database = { module = "androidx.media3:media3-database", version.ref = "m
 media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+androidx-palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

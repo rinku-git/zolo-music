@@ -114,14 +114,20 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   con favorito, descarga, fila y lista. La barra inferior y el mini-player siempre
   están visibles salvo en el reproductor y la cola.
 - **Reproductor** (`PlayerScreen`, pantalla completa): chevron abajo para cerrar,
-  “REPRODUCIENDO” centrado, botón de cola y menú `…` (agregar a una lista,
-  descargar / cancelar / quitar descarga). Fondo con la portada ambiental
-  atenuada y degradado a grafito más resplandor dorado; portada central grande
-  con crossfade al cambiar de pista; título, artista y corazón de favorito.
-  Barra de progreso fina dorada con arrastre manual, tiempo transcurrido y
-  restante (`-mm:ss`). Controles: aleatorio, anterior, play/pausa dorado de
-  72 dp (con spinner al cargar), siguiente y repetir (apagado → repetir todo →
-  repetir una). Estados vacíos y de error con el estilo Zolo.
+  cabecera “REPRODUCIENDO DESDE” con el origen de la cola (`Álbum · X`,
+  `EP · X`, `Artista · X`, `Género · X`, `Estado de ánimo · X`, `Lista · X`,
+  `Favoritos`, `Descargas`, `Escuchado recientemente`, `Resultados de búsqueda`;
+  `Tu música` si no hay contexto) y menú `…` (agregar a una lista, descargar /
+  cancelar / quitar descarga). Fondo con el **color dominante oscurecido de la
+  portada** animado al cambiar de pista, la portada ambiental atenuada y un
+  resplandor dorado sutil; portada grande cercana a la barra superior con
+  crossfade; título, artista y corazón de favorito. Barra de progreso fina
+  dorada con arrastre manual, tiempo transcurrido y restante (`-mm:ss`).
+  Controles: aleatorio, anterior, play/pausa dorado de 72 dp (con spinner al
+  cargar), siguiente y repetir (apagado → repetir todo → repetir una). Debajo de
+  los controles, a la derecha, el icono de **cola**. Al abrir el reproductor
+  sube deslizándose y al minimizarlo baja deslizándose (~280 ms) para volver
+  sin parpadeo a la pantalla anterior. Estados vacíos y de error con estilo Zolo.
 - **Shuffle del reproductor** alterna el orden aleatorio sobre la cola actual sin
   cortar la pista; el botón está desactivado con menos de dos pistas. El aleatorio
   del álbum usa ese mismo modo de Media3, así que su botón se enciende en dorado

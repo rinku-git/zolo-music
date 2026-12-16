@@ -86,7 +86,8 @@ class PlaylistViewModel @Inject constructor(
                 durationMs = item.recording.durationMs?.toLong(),
             )
         }
-        playback.playTracks(tracks, start)
+        val title = _state.value.title.takeIf { it.isNotBlank() }
+        playback.playTracks(tracks, start, source = title?.let { "Lista · $it" } ?: "Lista")
     }
 
     fun playAll() {

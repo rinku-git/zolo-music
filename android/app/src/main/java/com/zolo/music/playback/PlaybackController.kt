@@ -63,6 +63,8 @@ data class PlaybackUiState(
     val hasPrevious: Boolean = false,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    /** Contexto desde el que se inició la cola ("Álbum · X", "Lista · Y"…). */
+    val source: String? = null,
     val queue: List<QueueItemUi> = emptyList(),
     val currentIndex: Int = -1,
     val error: String? = null,
@@ -197,7 +199,12 @@ class PlaybackController @Inject constructor(
         )
     }
 
-    fun playRelease(release: ReleaseDetailDto, tracks: List<ReleaseTrackDto>, startIndex: Int) {
+    fun playRelease(
+        release: ReleaseDetailDto,
+        tracks: List<ReleaseTrackDto>,
+        startIndex: Int,
+        source: String? = null,
+    ) {
         val playable = tracks.filter { it.hasFile && it.recordingId.isNotBlank() }
         if (playable.isEmpty()) {
             _state.update { it.copy(error = "Esta edición no tiene pistas disponibles.") }
@@ -211,27 +218,36 @@ class PlaybackController @Inject constructor(
             return
         }
 
-        playTracks(releaseQueue(release, playable), index)
+        playTracks(releaseQueue(release, playable), index, source = source)
     }
 
     /** Reproduce la edición en orden aleatorio desde una pista al azar, reemplazando la cola actual. */
-    fun playReleaseShuffled(release: ReleaseDetailDto, tracks: List<ReleaseTrackDto>) {
+    fun playReleaseShuffled(
+        release: ReleaseDetailDto,
+        tracks: List<ReleaseTrackDto>,
+        source: String? = null,
+    ) {
         val playable = tracks.filter { it.hasFile && it.recordingId.isNotBlank() }
         if (playable.isEmpty()) {
             _state.update { it.copy(error = "Esta edición no tiene pistas disponibles.") }
             return
         }
-        playTracks(releaseQueue(release, playable), playable.indices.random(), shuffle = true)
+        playTracks(
+            releaseQueue(release, playable),
+            playable.indices.random(),
+            shuffle = true,
+            source = source,
+        )
     }
 
     /** Agrega la edición al final de la cola; si no hay reproducción, empieza a sonar. */
-    fun enqueueRelease(release: ReleaseDetailDto, tracks: List<ReleaseTrackDto>) {
+    fun enqueueRelease(release: ReleaseDetailDto, tracks: List<ReleaseTrackDto>, source: String? = null) {
         val playable = tracks.filter { it.hasFile && it.recordingId.isNotBlank() }
         if (playable.isEmpty()) {
             _state.update { it.copy(error = "Esta edición no tiene pistas disponibles.") }
             return
         }
-        enqueueTracks(releaseQueue(release, playable))
+        enqueueTracks(releaseQueue(release, playable), source = source)
     }
 
     private fun releaseQueue(
@@ -249,13 +265,15 @@ class PlaybackController @Inject constructor(
     }
 
     /** Encola pistas después de la actual sin tocar lo que ya suena. */
-    fun enqueueTracks(tracks: List<PlaybackTrack>) {
+    fun enqueueTracks(tracks: List<PlaybackTrack>, source: String? = null) {
         val playable = tracks.filter { it.recordingId.isNotBlank() }
         if (playable.isEmpty()) return
         val items = playable.map { track -> track.toMediaItem() }
         val action: () -> Unit = {
+            var started = false
             controller?.let { player ->
                 if (player.mediaItemCount == 0 || player.currentMediaItem == null) {
+                    started = true
                     player.setMediaItems(items, 0, 0L)
                     player.prepare()
                     player.play()
@@ -263,7 +281,12 @@ class PlaybackController @Inject constructor(
                     player.addMediaItems(items)
                 }
             }
-            _state.update { it.copy(error = null) }
+            _state.update {
+                it.copy(
+                    error = null,
+                    source = if (started) source ?: it.source ?: DEFAULT_SOURCE else it.source,
+                )
+            }
         }
 
         val player = controller
@@ -278,7 +301,12 @@ class PlaybackController @Inject constructor(
      * Reproduce pistas sueltas (búsqueda, descargas, edición) desde [startIndex].
      * Con [shuffle] Media3 genera el orden aleatorio y mantiene la pista inicial primero.
      */
-    fun playTracks(tracks: List<PlaybackTrack>, startIndex: Int, shuffle: Boolean = false) {
+    fun playTracks(
+        tracks: List<PlaybackTrack>,
+        startIndex: Int,
+        shuffle: Boolean = false,
+        source: String? = null,
+    ) {
         val playable = tracks.filter { it.recordingId.isNotBlank() }
         if (playable.isEmpty()) {
             _state.update { it.copy(error = "No hay pistas disponibles para reproducir.") }
@@ -295,7 +323,7 @@ class PlaybackController @Inject constructor(
                 player.prepare()
                 player.play()
             }
-            _state.update { it.copy(error = null) }
+            _state.update { it.copy(error = null, source = source ?: DEFAULT_SOURCE) }
         }
 
         val player = controller
@@ -455,6 +483,9 @@ private data class PlaySnapshot(
 
 /** Una escucha cuenta a partir de 30 s o de la mitad de la pista. */
 private const val MIN_PLAY_MS = 30_000L
+
+/** Origen que se muestra cuando la cola se inició sin un contexto conocido. */
+private const val DEFAULT_SOURCE = "Tu música"
 
 private fun PlaybackTrack.toMediaItem(): MediaItem =
     MediaItem.Builder()

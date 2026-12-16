@@ -1,6 +1,7 @@
 package com.zolo.music.ui
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -48,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -103,6 +106,20 @@ fun PlayerScreen(
     val recordingId = state.queue.getOrNull(state.currentIndex)?.mediaId.orEmpty()
     val currentDownload = downloadsState.itemFor(recordingId).takeIf { recordingId.isNotBlank() }
     val isFavorite = recordingId.isNotBlank() && recordingId in favoriteIds
+
+    val context = LocalContext.current
+    val backdropArt = state.artUrl.takeIf { state.title != null }
+    var dominantColor by remember { mutableStateOf<Color?>(CoverPalette.cached(backdropArt)) }
+    LaunchedEffect(backdropArt) {
+        CoverPalette.cached(backdropArt)?.let { dominantColor = it }
+        val computed = CoverPalette.dominantColor(context, backdropArt)
+        if (computed != null) dominantColor = computed
+    }
+    val animatedDominant by animateColorAsState(
+        targetValue = dominantColor ?: ZoloGraphite,
+        animationSpec = tween(durationMillis = 500),
+        label = "dominant-color",
+    )
 
     val onToggleDownload: () -> Unit = {
         if (recordingId.isNotBlank()) {
@@ -147,7 +164,10 @@ fun PlayerScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        PlayerBackdrop(artUrl = state.artUrl.takeIf { state.title != null })
+        PlayerBackdrop(
+            artUrl = backdropArt,
+            dominant = if (backdropArt != null && dominantColor != null) animatedDominant else null,
+        )
 
         if (state.title == null) {
             Column(
@@ -189,7 +209,7 @@ fun PlayerScreen(
             ) {
                 PlayerTopBar(
                     onBack = onBack,
-                    onOpenQueue = onOpenQueue,
+                    source = state.source ?: "Tu música",
                     download = currentDownload,
                     onDownloadToggle = onToggleDownload,
                     onAddToPlaylist = onAddToPlaylist,
@@ -205,6 +225,7 @@ fun PlayerScreen(
                     onPrevious = viewModel::previous,
                     onToggleShuffle = viewModel::toggleShuffle,
                     onToggleRepeat = viewModel::toggleRepeat,
+                    onOpenQueue = onOpenQueue,
                     onSeek = viewModel::seekTo,
                     onClearError = viewModel::clearError,
                 )
@@ -214,8 +235,24 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun PlayerBackdrop(artUrl: String?) {
+private fun PlayerBackdrop(artUrl: String?, dominant: Color?) {
     Box(Modifier.fillMaxSize().background(ZoloGraphite)) {
+        if (dominant != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                dominant,
+                                dominant.copy(alpha = 0.72f),
+                                dominant.copy(alpha = 0.35f),
+                                ZoloGraphite,
+                            ),
+                        ),
+                    ),
+            )
+        }
         if (!artUrl.isNullOrBlank()) {
             SubcomposeAsyncImage(
                 model = artUrl,
@@ -223,7 +260,7 @@ private fun PlayerBackdrop(artUrl: String?) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(0.5f),
+                    .alpha(if (dominant != null) 0.38f else 0.5f),
                 loading = {},
                 error = {},
             )
@@ -233,8 +270,8 @@ private fun PlayerBackdrop(artUrl: String?) {
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color(0xA60A0A0A),
-                                Color(0xDB0A0A0A),
+                                Color(if (dominant != null) 0x800A0A0A else 0xA60A0A0A),
+                                Color(if (dominant != null) 0xB80A0A0A else 0xDB0A0A0A),
                                 ZoloGraphite,
                             ),
                         ),
@@ -250,8 +287,8 @@ private fun PlayerBackdrop(artUrl: String?) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        ZoloGold.copy(alpha = 0.16f),
-                        ZoloGold.copy(alpha = 0.04f),
+                        ZoloGold.copy(alpha = if (dominant != null) 0.10f else 0.16f),
+                        ZoloGold.copy(alpha = if (dominant != null) 0.03f else 0.04f),
                         Color.Transparent,
                     ),
                     center = Offset(size.width * 0.5f, size.height * 0.32f),
@@ -279,12 +316,12 @@ private fun PlayerEmptyTopBar(onBack: () -> Unit) {
 @Composable
 private fun PlayerTopBar(
     onBack: () -> Unit,
-    onOpenQueue: () -> Unit,
+    source: String,
     download: DownloadItemUi?,
     onDownloadToggle: () -> Unit,
     onAddToPlaylist: () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().height(48.dp)) {
+    Box(Modifier.fillMaxWidth().height(54.dp)) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowDown,
@@ -293,25 +330,34 @@ private fun PlayerTopBar(
                 modifier = Modifier.size(30.dp),
             )
         }
-        Text(
-            text = "REPRODUCIENDO",
-            modifier = Modifier.align(Alignment.Center),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            letterSpacing = 1.5.sp,
-        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 46.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "REPRODUCIENDO DESDE",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 1.2.sp,
+                maxLines = 1,
+            )
+            Text(
+                text = source,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
         Row(
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onOpenQueue) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                    contentDescription = "Cola",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
             var menuOpen by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
@@ -373,22 +419,23 @@ private fun PlayerContent(
     onPrevious: () -> Unit,
     onToggleShuffle: () -> Unit,
     onToggleRepeat: () -> Unit,
+    onOpenQueue: () -> Unit,
     onSeek: (Long) -> Unit,
     onClearError: () -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val artSize = minOf(
             maxWidth - 8.dp,
-            (maxHeight - 320.dp).coerceAtLeast(140.dp),
+            (maxHeight - 330.dp).coerceAtLeast(128.dp),
             330.dp,
         )
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
         ) {
+            Spacer(Modifier.height(2.dp))
             Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(artSize + 72.dp)) {
+                Canvas(Modifier.size(artSize + 32.dp)) {
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
@@ -428,11 +475,11 @@ private fun PlayerContent(
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -565,6 +612,19 @@ private fun PlayerContent(
                     enabled = state.queue.isNotEmpty(),
                     onClick = onToggleRepeat,
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                IconButton(onClick = onOpenQueue) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = "Mostrar cola",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
 
             if (state.error != null) {
