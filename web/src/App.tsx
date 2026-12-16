@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { logout, useSession } from './api'
+import { ZoloMark, ZoloWordmark } from './Brand'
 import { Button } from './ui'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -41,12 +42,17 @@ function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-[1400px] flex-col md:flex-row">
-      <aside className="border-b border-zinc-800 md:flex md:w-60 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
-        <div className="px-4 py-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-emerald-400">
-            música pura
-          </p>
-          <p className="mt-1 text-sm text-zinc-500">Administración</p>
+      <aside className="border-b border-zolo-outline/60 bg-zolo-surface/40 md:flex md:w-60 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
+        <div className="flex items-center gap-3 px-4 py-4">
+          <ZoloMark size="sm" />
+          <div>
+            <p className="text-xl leading-none">
+              <ZoloWordmark />
+            </p>
+            <p className="mt-1 text-[11px] uppercase tracking-[0.22em] text-zolo-dim">
+              Administración
+            </p>
+          </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:overflow-visible md:pb-0">
           {navItems.map((item) => (
@@ -55,10 +61,10 @@ function Layout({ children }: { children: ReactNode }) {
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
-                `whitespace-nowrap rounded-md px-3 py-2 text-sm transition ${
+                `whitespace-nowrap rounded-md border-l-2 px-3 py-2 text-sm transition ${
                   isActive
-                    ? 'bg-zinc-800 text-zinc-100'
-                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+                    ? 'border-zolo-gold bg-zolo-surface-variant font-medium text-zolo-gold'
+                    : 'border-transparent text-zolo-muted hover:bg-zolo-surface hover:text-zolo-text'
                 }`
               }
             >
@@ -66,17 +72,20 @@ function Layout({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto hidden border-t border-zinc-800 px-4 py-3 text-[11px] text-zinc-600 md:block">
+        <div className="mt-auto hidden border-t border-zolo-outline/60 px-4 py-3 text-[11px] text-zolo-dim md:block">
           Instancia privada · panel 0.5.1
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
-          <div className="text-sm text-zinc-400">
+        <header className="flex items-center justify-between gap-3 border-b border-zolo-outline/60 px-4 py-3">
+          <div className="flex items-center gap-2 text-sm text-zolo-muted">
+            <span className="h-1.5 w-1.5 rounded-full bg-zolo-gold" aria-hidden />
             {session?.user.username}
             {session?.user.role === 'admin' && (
-              <span className="ml-2 text-[11px] uppercase tracking-wide text-emerald-400">admin</span>
+              <span className="rounded-full border border-zolo-gold/40 bg-zolo-gold/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-zolo-gold">
+                admin
+              </span>
             )}
           </div>
           <Button

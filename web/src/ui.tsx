@@ -5,12 +5,12 @@ type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
 const variants: Record<Variant, string> = {
   primary:
-    'bg-emerald-500 text-emerald-950 hover:bg-emerald-400 focus-visible:outline-emerald-400 disabled:bg-emerald-500/40',
+    'bg-zolo-gold text-black hover:bg-zolo-gold-bright focus-visible:outline-zolo-gold disabled:bg-zolo-gold/40',
   secondary:
-    'border border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-500 hover:bg-zinc-800 focus-visible:outline-zinc-400',
+    'border border-zolo-outline bg-zolo-surface text-zolo-text hover:border-zolo-gold/60 hover:bg-zolo-surface-variant focus-visible:outline-zolo-muted',
   danger:
-    'border border-red-900/70 bg-red-950/40 text-red-200 hover:border-red-700 hover:bg-red-950/70 focus-visible:outline-red-400',
-  ghost: 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 focus-visible:outline-zinc-500',
+    'border border-zolo-error/40 bg-zolo-error/10 text-zolo-error hover:border-zolo-error/70 hover:bg-zolo-error/20 focus-visible:outline-zolo-error',
+  ghost: 'text-zolo-muted hover:text-zolo-text hover:bg-zolo-surface focus-visible:outline-zolo-outline',
 }
 
 export function Button({
@@ -42,12 +42,12 @@ export function Card({
   className?: string
 }) {
   return (
-    <section className={`rounded-xl border border-zinc-800 bg-zinc-900/40 ${className}`}>
+    <section className={`rounded-xl border border-zolo-outline/60 bg-zolo-surface ${className}`}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-zolo-outline/60 px-4 py-3">
           <div>
-            {title && <h2 className="text-sm font-semibold tracking-wide text-zinc-100">{title}</h2>}
-            {description && <p className="mt-0.5 text-xs text-zinc-400">{description}</p>}
+            {title && <h2 className="text-sm font-semibold tracking-wide text-zolo-text">{title}</h2>}
+            {description && <p className="mt-0.5 text-xs text-zolo-muted">{description}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
@@ -60,11 +60,11 @@ export function Card({
 type Tone = 'zinc' | 'emerald' | 'amber' | 'red' | 'sky'
 
 const tones: Record<Tone, string> = {
-  zinc: 'border-zinc-700 bg-zinc-800/60 text-zinc-300',
-  emerald: 'border-emerald-800/70 bg-emerald-950/40 text-emerald-300',
-  amber: 'border-amber-800/70 bg-amber-950/40 text-amber-300',
-  red: 'border-red-900/70 bg-red-950/40 text-red-300',
-  sky: 'border-sky-800/70 bg-sky-950/40 text-sky-300',
+  zinc: 'border-zolo-outline bg-zolo-surface-variant/70 text-zolo-muted',
+  emerald: 'border-zolo-gold/40 bg-zolo-gold/10 text-zolo-gold',
+  amber: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
+  red: 'border-zolo-error/40 bg-zolo-error/10 text-zolo-error',
+  sky: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
 }
 
 export function Badge({ children, tone = 'zinc' }: { children: ReactNode; tone?: Tone }) {
@@ -90,15 +90,15 @@ export function Field({
 }) {
   return (
     <label className={`block ${className}`}>
-      <span className="mb-1 block text-xs font-medium text-zinc-400">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-zolo-muted">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-zinc-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-zolo-dim">{hint}</span>}
     </label>
   )
 }
 
 const controlClass =
-  'w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none disabled:opacity-60'
+  'w-full rounded-md border border-zolo-outline bg-zolo-graphite px-3 py-1.5 text-sm text-zolo-text placeholder:text-zolo-dim focus:border-zolo-gold focus:outline-none disabled:opacity-60'
 
 export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={`${controlClass} ${className}`} {...props} />
@@ -110,22 +110,22 @@ export function Select({ className = '', ...props }: SelectHTMLAttributes<HTMLSe
 
 export function Spinner({ label = 'Cargando…' }: { label?: string }) {
   return (
-    <div className="flex items-center gap-2 py-6 text-sm text-zinc-400">
-      <span className="h-3 w-3 animate-spin rounded-full border-2 border-zinc-600 border-t-transparent" />
+    <div className="flex items-center gap-2 py-6 text-sm text-zolo-muted">
+      <span className="h-3 w-3 animate-spin rounded-full border-2 border-zolo-outline border-t-transparent" />
       {label}
     </div>
   )
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-8 text-center text-sm text-zinc-500">{children}</p>
+  return <p className="py-8 text-center text-sm text-zolo-dim">{children}</p>
 }
 
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null
   const message = error instanceof ApiError ? `${error.message} (${error.status})` : String(error)
   return (
-    <p className="rounded-md border border-red-900/70 bg-red-950/30 px-3 py-2 text-sm text-red-300">
+    <p className="rounded-md border border-zolo-error/40 bg-zolo-error/10 px-3 py-2 text-sm text-zolo-error">
       {message}
     </p>
   )
@@ -151,10 +151,10 @@ export function Stat({
   hint?: ReactNode
 }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-zinc-100">{value}</p>
-      {hint && <p className="mt-1 text-xs text-zinc-500">{hint}</p>}
+    <div className="rounded-xl border border-zolo-outline/60 bg-zolo-surface p-4">
+      <p className="text-xs font-medium uppercase tracking-wide text-zolo-dim">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-zolo-text">{value}</p>
+      {hint && <p className="mt-1 text-xs text-zolo-dim">{hint}</p>}
     </div>
   )
 }
@@ -173,9 +173,9 @@ export function Dialog({
   if (!open) return null
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/70 p-4 sm:p-8">
-      <div className="w-full max-w-2xl rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl">
-        <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
+      <div className="w-full max-w-2xl rounded-xl border border-zolo-outline bg-zolo-surface shadow-2xl">
+        <header className="flex items-center justify-between border-b border-zolo-outline/60 px-4 py-3">
+          <h2 className="text-sm font-semibold text-zolo-text">{title}</h2>
           <Button variant="ghost" onClick={onClose} aria-label="Cerrar">
             ✕
           </Button>

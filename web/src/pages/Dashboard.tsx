@@ -24,8 +24,8 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-zinc-100">Estado de la biblioteca</h1>
-          <p className="text-sm text-zinc-500">
+          <h1 className="text-xl font-semibold text-zolo-text">Estado de la biblioteca</h1>
+          <p className="text-sm text-zolo-dim">
             Contadores del catálogo y de la cola de curaduría.
           </p>
         </div>
@@ -82,26 +82,26 @@ export default function Dashboard() {
             </Notice>
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <div>
-                <dt className="text-xs text-zinc-500">Vectores de búsqueda</dt>
+                <dt className="text-xs text-zolo-dim">Vectores de búsqueda</dt>
                 <dd className="tabular-nums">{summary.search_vectors}</dd>
               </div>
               <div>
-                <dt className="text-xs text-zinc-500">Tipos de edición</dt>
+                <dt className="text-xs text-zolo-dim">Tipos de edición</dt>
                 <dd className="tabular-nums">{summary.release_types}</dd>
               </div>
               <div>
-                <dt className="text-xs text-zinc-500">Avisos nuevos</dt>
+                <dt className="text-xs text-zolo-dim">Avisos nuevos</dt>
                 <dd className="tabular-nums">{summary.review_items}</dd>
               </div>
               <div>
-                <dt className="text-xs text-zinc-500">Candidatos nuevos</dt>
+                <dt className="text-xs text-zolo-dim">Candidatos nuevos</dt>
                 <dd className="tabular-nums">{summary.candidates}</dd>
               </div>
             </dl>
           </div>
         )}
         {!summary && !reconcile.isPending && (
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-zolo-dim">
             El worker también la ejecuta al arrancar y cada hora.
           </p>
         )}

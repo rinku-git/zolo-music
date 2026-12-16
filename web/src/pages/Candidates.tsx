@@ -25,7 +25,7 @@ function CandidateRow({ candidate }: { candidate: Candidate }) {
   const pending = candidate.status === 'pending'
 
   return (
-    <li className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+    <li className="space-y-3 rounded-lg border border-zolo-outline/60 bg-zolo-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -37,12 +37,12 @@ function CandidateRow({ candidate }: { candidate: Candidate }) {
               <Badge>Δ {formatMs(candidate.duration_delta_ms)}</Badge>
             )}
           </div>
-          <p className="text-sm text-zinc-200">
+          <p className="text-sm text-zolo-text">
             {candidate.artists?.join(', ') || '—'} · {candidate.release_title}
             {candidate.disc_no ? ` · disco ${candidate.disc_no}` : ''}
             {candidate.track_no ? ` · pista ${candidate.track_no}` : ''}
           </p>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zolo-dim">
             {formatDate(candidate.created_at)}
             {candidate.resolved_at ? ` · resuelto ${formatDate(candidate.resolved_at)}` : ''}
           </p>
@@ -64,19 +64,19 @@ function CandidateRow({ candidate }: { candidate: Candidate }) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-md border border-zinc-800 bg-zinc-950/60 p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-emerald-400">
+        <div className="rounded-md border border-zolo-outline/60 bg-zolo-graphite/70 p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-zolo-gold">
             Grabación base
           </p>
-          <p className="mt-1 text-sm text-zinc-100">{candidate.base_title}</p>
-          <p className="text-xs text-zinc-500">{formatMs(candidate.base_duration_ms)}</p>
+          <p className="mt-1 text-sm text-zolo-text">{candidate.base_title}</p>
+          <p className="text-xs text-zolo-dim">{formatMs(candidate.base_duration_ms)}</p>
         </div>
-        <div className="rounded-md border border-zinc-800 bg-zinc-950/60 p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-amber-400">
+        <div className="rounded-md border border-zolo-outline/60 bg-zolo-graphite/70 p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-orange-300">
             Posible duplicado
           </p>
-          <p className="mt-1 text-sm text-zinc-100">{candidate.candidate_title}</p>
-          <p className="text-xs text-zinc-500">{formatMs(candidate.candidate_duration_ms)}</p>
+          <p className="mt-1 text-sm text-zolo-text">{candidate.candidate_title}</p>
+          <p className="text-xs text-zolo-dim">{formatMs(candidate.candidate_duration_ms)}</p>
         </div>
       </div>
 
@@ -104,8 +104,8 @@ export default function Candidates() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-zinc-100">Grabaciones parecidas</h1>
-          <p className="text-sm text-zinc-500">
+          <h1 className="text-xl font-semibold text-zolo-text">Grabaciones parecidas</h1>
+          <p className="text-sm text-zolo-dim">
             Mismo título y artista con duración compatible. Fusionar mueve ediciones,
             playlists e historial a la grabación base.
           </p>

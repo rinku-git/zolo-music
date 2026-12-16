@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { ApiError, login, useSession } from '../api'
+import { ZoloMark, ZoloWordmark } from '../Brand'
 import { Button, Field, Input } from '../ui'
 
 export default function Login() {
@@ -32,19 +33,27 @@ export default function Login() {
   const code = error instanceof ApiError ? error.code : undefined
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-emerald-400">
-            música pura
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-[-18%] h-[560px] w-[560px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,215,0,0.16)_0%,rgba(255,215,0,0.04)_45%,transparent_70%)]"
+      />
+      <div className="relative w-full max-w-sm">
+        <div className="mb-8 flex flex-col items-center text-center">
+          <ZoloMark size="lg" glow />
+          <p className="mt-5 text-3xl leading-none">
+            <ZoloWordmark className="text-4xl" />
           </p>
-          <h1 className="mt-2 text-2xl font-semibold text-zinc-100">Panel de administración</h1>
-          <p className="mt-1 text-sm text-zinc-500">Instancia privada · acceso con TOTP</p>
+          <h1 className="mt-4 text-xl font-semibold text-zolo-text">Bienvenido</h1>
+          <p className="mt-1 text-sm text-zolo-muted">Tu música, sin límites.</p>
+          <p className="mt-4 text-[11px] font-medium uppercase tracking-[0.3em] text-zolo-gold">
+            Panel de administración
+          </p>
         </div>
 
         <form
           onSubmit={submit}
-          className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5"
+          className="space-y-4 rounded-2xl border border-zolo-outline/60 bg-zolo-surface p-5 shadow-[0_24px_60px_-32px_rgba(0,0,0,0.9)]"
         >
           <Field label="Usuario">
             <Input
@@ -77,7 +86,7 @@ export default function Login() {
           </Field>
 
           {error != null && (
-            <p className="rounded-md border border-red-900/70 bg-red-950/30 px-3 py-2 text-sm text-red-300">
+            <p className="rounded-md border border-zolo-error/40 bg-zolo-error/10 px-3 py-2 text-sm text-zolo-error">
               {error instanceof ApiError ? error.message : String(error)}
               {code === 'invalid_credentials' && ' Revisa usuario y contraseña.'}
               {code === 'invalid_totp' && ' El código expiró o no coincide.'}
@@ -89,8 +98,8 @@ export default function Login() {
           </Button>
         </form>
 
-        <p className="mt-4 text-center text-xs text-zinc-600">
-          Sin registro público. Las cuentas las crea un administrador.
+        <p className="mt-4 text-center text-xs text-zolo-dim">
+          Instancia privada · acceso con TOTP. Las cuentas las crea un administrador.
         </p>
       </div>
     </main>

@@ -80,7 +80,7 @@ function ArtistImage({
     return <img src={url} alt={artist.name} className={`object-cover ${className}`} />
   }
   if (art.isPending && sha) {
-    return <div className={`animate-pulse bg-zinc-800 ${className}`} />
+    return <div className={`animate-pulse bg-zolo-surface-variant ${className}`} />
   }
   return <ArtPlaceholder name={artist.name} className={className} />
 }
@@ -152,7 +152,7 @@ function ArtistDialog({ artist, onClose }: { artist: Artist; onClose: () => void
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div
             className={`relative aspect-square overflow-hidden rounded-xl border transition ${
-              dragging ? 'border-emerald-400 ring-2 ring-emerald-500/40' : 'border-zinc-700'
+              dragging ? 'border-zolo-gold ring-2 ring-zolo-gold/40' : 'border-zolo-outline'
             }`}
             onDragOver={(event) => {
               event.preventDefault()
@@ -167,7 +167,7 @@ function ArtistDialog({ artist, onClose }: { artist: Artist; onClose: () => void
           >
             <ArtistImage artist={view} variant="full" className="h-full w-full" />
             {!hasImage && (
-              <p className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-[11px] text-zinc-300">
+              <p className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-[11px] text-zolo-muted">
                 Sin imagen · arrastra una o usa el botón
               </p>
             )}
@@ -185,7 +185,7 @@ function ArtistDialog({ artist, onClose }: { artist: Artist; onClose: () => void
               </Badge>
               <Badge>{view.release_count} ediciones</Badge>
             </div>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zolo-dim">
               La imagen se recorta al centro y se guarda en B2 en dos tamaños (320 y 1080 px).
             </p>
             <input
@@ -215,7 +215,7 @@ function ArtistDialog({ artist, onClose }: { artist: Artist; onClose: () => void
               )}
             </div>
             {error && (
-              <p className="rounded-md border border-red-900/70 bg-red-950/30 px-3 py-2 text-sm text-red-300">
+              <p className="rounded-md border border-zolo-error/40 bg-zolo-error/10 px-3 py-2 text-sm text-zolo-error">
                 {error}
               </p>
             )}
@@ -224,7 +224,7 @@ function ArtistDialog({ artist, onClose }: { artist: Artist; onClose: () => void
         </div>
 
         <div>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zolo-dim">
             Ediciones en la biblioteca
           </h3>
           {detail.isPending && <Spinner />}
@@ -233,12 +233,12 @@ function ArtistDialog({ artist, onClose }: { artist: Artist; onClose: () => void
             <Empty>Este artista no tiene ediciones todavía.</Empty>
           )}
           {detail.data && detail.data.releases.length > 0 && (
-            <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+            <ul className="divide-y divide-zolo-outline/50 rounded-lg border border-zolo-outline/60">
               {detail.data.releases.map((release) => (
                 <li key={release.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm text-zinc-200">{release.title}</p>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="truncate text-sm text-zolo-text">{release.title}</p>
+                    <p className="text-[11px] text-zolo-dim">
                       {release.year ?? 's. a.'} · {release.track_count}{' '}
                       {release.track_count === 1 ? 'pista' : 'pistas'}
                       {release.has_art ? ' · con carátula' : ''}
@@ -293,8 +293,8 @@ export default function Library() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-zinc-100">Biblioteca</h1>
-          <p className="text-sm text-zinc-500">
+          <h1 className="text-xl font-semibold text-zolo-text">Biblioteca</h1>
+          <p className="text-sm text-zolo-dim">
             Artistas de la instancia. Añade o cambia su foto sin salir del panel.
           </p>
         </div>
@@ -309,19 +309,19 @@ export default function Library() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <label className="inline-flex items-center gap-2 text-sm text-zinc-300">
+          <label className="inline-flex items-center gap-2 text-sm text-zolo-muted">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-zinc-600 bg-zinc-950 accent-emerald-500"
+              className="h-4 w-4 rounded border-zolo-outline bg-zolo-graphite accent-zolo-gold"
               checked={missingOnly}
               onChange={(event) => setMissingOnly(event.target.checked)}
             />
             Solo sin imagen
           </label>
-          <label className="inline-flex items-center gap-2 text-sm text-zinc-300">
+          <label className="inline-flex items-center gap-2 text-sm text-zolo-muted">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-zinc-600 bg-zinc-950 accent-emerald-500"
+              className="h-4 w-4 rounded border-zolo-outline bg-zolo-graphite accent-zolo-gold"
               checked={releasesOnly}
               onChange={(event) => setReleasesOnly(event.target.checked)}
             />
@@ -360,7 +360,7 @@ export default function Library() {
             key={artist.id}
             type="button"
             onClick={() => setSelected(artist)}
-            className="group overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/40 text-left transition hover:border-zinc-600 hover:bg-zinc-900"
+            className="group overflow-hidden rounded-xl border border-zolo-outline/60 bg-zolo-surface text-left transition hover:border-zolo-gold/50 hover:bg-zolo-surface"
           >
             <div className="relative aspect-square overflow-hidden">
               <ArtistImage
@@ -368,21 +368,21 @@ export default function Library() {
                 className="h-full w-full transition duration-300 group-hover:scale-[1.03]"
               />
               <div className="absolute inset-0 flex items-end justify-center bg-gradient-to-t from-black/80 via-black/0 to-black/0 opacity-0 transition group-hover:opacity-100">
-                <span className="mb-3 rounded-full bg-emerald-500 px-3 py-1 text-[11px] font-semibold text-emerald-950">
+                <span className="mb-3 rounded-full bg-zolo-gold px-3 py-1 text-[11px] font-semibold text-black">
                   {artist.image_sha256 ? 'Cambiar imagen' : 'Añadir imagen'}
                 </span>
               </div>
             </div>
             <div className="flex items-start justify-between gap-2 p-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-zinc-100">{artist.name}</p>
-                <p className="text-[11px] text-zinc-500">
+                <p className="truncate text-sm font-medium text-zolo-text">{artist.name}</p>
+                <p className="text-[11px] text-zolo-dim">
                   {artist.release_count} {artist.release_count === 1 ? 'edición' : 'ediciones'}
                 </p>
               </div>
               <span
                 className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                  artist.image_sha256 ? 'bg-emerald-500' : 'bg-amber-500/80'
+                  artist.image_sha256 ? 'bg-zolo-gold' : 'bg-orange-400/80'
                 }`}
                 title={artist.image_sha256 ? 'Con imagen' : 'Sin imagen'}
               />

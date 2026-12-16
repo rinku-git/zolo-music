@@ -36,10 +36,10 @@ function CopyButton({ value }: { value: string }) {
 function SecretRow({ label, value }: { label: string; value?: string }) {
   if (!value) return null
   return (
-    <div className="flex items-start justify-between gap-3 rounded-md border border-zinc-800 bg-zinc-950 p-3">
+    <div className="flex items-start justify-between gap-3 rounded-md border border-zolo-outline/60 bg-zolo-graphite p-3">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-zinc-500">{label}</p>
-        <p className="break-all font-mono text-xs text-zinc-200">{value}</p>
+        <p className="text-xs font-medium text-zolo-dim">{label}</p>
+        <p className="break-all font-mono text-xs text-zolo-text">{value}</p>
       </div>
       <CopyButton value={value} />
     </div>
@@ -50,7 +50,7 @@ function SecretsDialog({ result, onClose }: { result: CreatedUser | null; onClos
   return (
     <Dialog open={result != null} title="Guarda estos datos ahora" onClose={onClose}>
       <div className="space-y-3">
-        <p className="text-sm text-amber-300">
+        <p className="text-sm text-orange-300">
           Los secretos se muestran una sola vez. Compártelos por un canal seguro.
         </p>
         {result && <SecretRow label="Usuario" value={result.user.username} />}
@@ -89,20 +89,20 @@ function SessionsDialog({ user, onClose }: { user: User | null; onClose: () => v
         <Empty>Sin sesiones registradas.</Empty>
       )}
       {sessions.data && sessions.data.sessions.length > 0 && (
-        <ul className="divide-y divide-zinc-800">
+        <ul className="divide-y divide-zolo-outline/50">
           {sessions.data.sessions.map((session) => (
             <li key={session.id} className="flex items-start justify-between gap-3 py-3">
               <div className="min-w-0 text-sm">
-                <p className="text-zinc-200">
+                <p className="text-zolo-text">
                   {session.device_name || 'Dispositivo sin nombre'}
                   {session.platform ? ` · ${session.platform}` : ''}
                 </p>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-zolo-dim">
                   Creada {formatDate(session.created_at)} · vista {formatDate(session.last_seen)}
                 </p>
-                <p className="text-xs text-zinc-600">Expira {formatDate(session.expires_at)}</p>
+                <p className="text-xs text-zolo-dim">Expira {formatDate(session.expires_at)}</p>
                 {session.revoked_at && (
-                  <p className="text-xs text-red-400">Revocada {formatDate(session.revoked_at)}</p>
+                  <p className="text-xs text-zolo-error">Revocada {formatDate(session.revoked_at)}</p>
                 )}
               </div>
               {!session.revoked_at && (
@@ -174,8 +174,8 @@ export default function Users() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold text-zinc-100">Usuarios</h1>
-        <p className="text-sm text-zinc-500">
+        <h1 className="text-xl font-semibold text-zolo-text">Usuarios</h1>
+        <p className="text-sm text-zolo-dim">
           Cuentas privadas de la instancia. Los administradores requieren TOTP.
         </p>
       </div>
@@ -229,7 +229,7 @@ export default function Users() {
         {users.data && users.data.users.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="text-xs uppercase tracking-wide text-zinc-500">
+              <thead className="text-xs uppercase tracking-wide text-zolo-dim">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Usuario</th>
                   <th className="py-2 pr-3 font-medium">Rol</th>
@@ -238,14 +238,14 @@ export default function Users() {
                   <th className="py-2 text-right font-medium">Acciones</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
+              <tbody className="divide-y divide-zolo-outline/50">
                 {users.data.users.map((user) => {
                   const self = user.id === session?.user.id
                   return (
                     <tr key={user.id} className="align-top">
                       <td className="py-3 pr-3">
-                        <p className="font-medium text-zinc-100">{user.username}</p>
-                        {self && <p className="text-[11px] text-emerald-400">tu cuenta</p>}
+                        <p className="font-medium text-zolo-text">{user.username}</p>
+                        {self && <p className="text-[11px] text-zolo-gold">tu cuenta</p>}
                       </td>
                       <td className="py-3 pr-3">
                         <Badge tone={user.role === 'admin' ? 'emerald' : 'zinc'}>{user.role}</Badge>
@@ -260,7 +260,7 @@ export default function Users() {
                           </Badge>
                         </div>
                       </td>
-                      <td className="py-3 pr-3 text-xs text-zinc-500">{formatDate(user.created_at)}</td>
+                      <td className="py-3 pr-3 text-xs text-zolo-dim">{formatDate(user.created_at)}</td>
                       <td className="py-3">
                         <div className="flex flex-wrap justify-end gap-2">
                           <Button
@@ -299,9 +299,9 @@ export default function Users() {
             </table>
           </div>
         )}
-        <p className="mt-3 text-xs text-zinc-600">
-          ¿Necesitas revisar la biblioteca? <Link className="text-emerald-400" to="/review">Cola de revisión</Link>{' '}
-          · <Link className="text-emerald-400" to="/candidates">duplicados</Link>.
+        <p className="mt-3 text-xs text-zolo-dim">
+          ¿Necesitas revisar la biblioteca? <Link className="text-zolo-gold" to="/review">Cola de revisión</Link>{' '}
+          · <Link className="text-zolo-gold" to="/candidates">duplicados</Link>.
         </p>
       </Card>
 

@@ -49,8 +49,8 @@ export default function Recordings() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold text-zinc-100">Edición masiva de grabaciones</h1>
-        <p className="text-sm text-zinc-500">
+        <h1 className="text-xl font-semibold text-zolo-text">Edición masiva de grabaciones</h1>
+        <p className="text-sm text-zolo-dim">
           Aplica compositor o género a todas las grabaciones de un artista o edición. Los
           cambios se guardan como overrides para sobrevivir a futuros re-scans.
         </p>
@@ -63,7 +63,7 @@ export default function Recordings() {
         <div className="space-y-4">
           <div className="flex flex-wrap gap-4 text-sm">
             {(['artist', 'release'] as const).map((value) => (
-              <label key={value} className="flex items-center gap-2 text-zinc-300">
+              <label key={value} className="flex items-center gap-2 text-zolo-muted">
                 <input
                   type="radio"
                   name="mode"
@@ -72,7 +72,7 @@ export default function Recordings() {
                     setMode(value)
                     setSelected('')
                   }}
-                  className="accent-emerald-500"
+                  className="accent-zolo-gold"
                 />
                 {value === 'artist' ? 'Por artista' : 'Por edición'}
               </label>
@@ -142,12 +142,12 @@ export default function Recordings() {
             </Field>
           </div>
 
-          <label className="flex items-center gap-2 text-sm text-zinc-300">
+          <label className="flex items-center gap-2 text-sm text-zolo-muted">
             <input
               type="checkbox"
               checked={clearComposer}
               onChange={(event) => setClearComposer(event.target.checked)}
-              className="accent-emerald-500"
+              className="accent-zolo-gold"
             />
             Vaciar el compositor en las grabaciones seleccionadas
           </label>
@@ -156,7 +156,7 @@ export default function Recordings() {
             <Button variant="primary" onClick={submit} disabled={!canSubmit || bulkEdit.isPending}>
               {bulkEdit.isPending ? 'Aplicando…' : 'Aplicar cambios'}
             </Button>
-            {result != null && <span className="text-sm text-emerald-400">{result} grabaciones actualizadas</span>}
+            {result != null && <span className="text-sm text-zolo-gold">{result} grabaciones actualizadas</span>}
           </div>
 
           <ErrorBox error={bulkEdit.error} />

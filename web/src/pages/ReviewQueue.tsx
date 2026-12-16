@@ -59,9 +59,9 @@ function OverrideForm({
       <Button type="submit" disabled={mutation.isPending}>
         {mutation.isPending ? '…' : 'Guardar'}
       </Button>
-      {mutation.isSuccess && <span className="pb-2 text-xs text-emerald-400">Guardado</span>}
+      {mutation.isSuccess && <span className="pb-2 text-xs text-zolo-gold">Guardado</span>}
       {mutation.isError && (
-        <span className="pb-2 text-xs text-red-400">
+        <span className="pb-2 text-xs text-zolo-error">
           {mutation.error instanceof Error ? mutation.error.message : 'Error'}
         </span>
       )}
@@ -103,7 +103,7 @@ function ReleaseTypeForm({ releaseId }: { releaseId: string }) {
       <Button type="submit" disabled={mutation.isPending || !value}>
         Guardar
       </Button>
-      {mutation.isSuccess && <span className="pb-2 text-xs text-emerald-400">Guardado</span>}
+      {mutation.isSuccess && <span className="pb-2 text-xs text-zolo-gold">Guardado</span>}
     </form>
   )
 }
@@ -133,7 +133,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
     : 'Sin edición asociada'
 
   return (
-    <li className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+    <li className="space-y-3 rounded-lg border border-zolo-outline/60 bg-zolo-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -141,9 +141,9 @@ function ReviewRow({ item }: { item: ReviewItem }) {
             <Badge>{item.source}</Badge>
             {item.resolved_at && <Badge tone="emerald">resuelto</Badge>}
           </div>
-          <p className="text-sm text-zinc-200">{item.reason}</p>
-          <p className="text-xs text-zinc-400">{context}</p>
-          <p className="text-xs text-zinc-600">
+          <p className="text-sm text-zolo-text">{item.reason}</p>
+          <p className="text-xs text-zolo-muted">{context}</p>
+          <p className="text-xs text-zolo-dim">
             {track?.recording_title && <>{track.recording_title} · </>}
             archivo {shortHash(item.file.sha256)} · {formatBytes(item.file.size_bytes)} ·{' '}
             {formatMs(item.file.duration_ms)} · {formatDate(item.created_at)}
@@ -164,19 +164,19 @@ function ReviewRow({ item }: { item: ReviewItem }) {
       <ErrorBox error={resolve.error} />
 
       {open && (
-        <div className="space-y-4 border-t border-zinc-800 pt-3">
+        <div className="space-y-4 border-t border-zolo-outline/60 pt-3">
           {item.details != null && (
             <div>
-              <p className="mb-1 text-xs font-medium text-zinc-500">Detalle técnico</p>
-              <pre className="max-h-40 overflow-auto rounded-md bg-zinc-950 p-2 text-[11px] text-zinc-400">
+              <p className="mb-1 text-xs font-medium text-zolo-dim">Detalle técnico</p>
+              <pre className="max-h-40 overflow-auto rounded-md bg-zolo-graphite p-2 text-[11px] text-zolo-muted">
                 {JSON.stringify(item.details, null, 2)}
               </pre>
             </div>
           )}
           {item.raw_tags != null && (
             <div>
-              <p className="mb-1 text-xs font-medium text-zinc-500">Etiquetas originales</p>
-              <pre className="max-h-40 overflow-auto rounded-md bg-zinc-950 p-2 text-[11px] text-zinc-400">
+              <p className="mb-1 text-xs font-medium text-zolo-dim">Etiquetas originales</p>
+              <pre className="max-h-40 overflow-auto rounded-md bg-zolo-graphite p-2 text-[11px] text-zolo-muted">
                 {JSON.stringify(item.raw_tags, null, 2)}
               </pre>
             </div>
@@ -184,7 +184,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
           {track && (
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <p className="text-xs font-medium text-zinc-500">Corregir grabación</p>
+                <p className="text-xs font-medium text-zolo-dim">Corregir grabación</p>
                 <OverrideForm
                   kind="recording"
                   id={track.recording_id}
@@ -194,7 +194,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
                 />
               </div>
               <div className="space-y-2">
-                <p className="text-xs font-medium text-zinc-500">Corregir edición</p>
+                <p className="text-xs font-medium text-zolo-dim">Corregir edición</p>
                 <ReleaseTypeForm releaseId={track.release_id} />
                 <OverrideForm
                   kind="release"
@@ -238,8 +238,8 @@ export default function ReviewQueue() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-zinc-100">Cola de revisión</h1>
-          <p className="text-sm text-zinc-500">
+          <h1 className="text-xl font-semibold text-zolo-text">Cola de revisión</h1>
+          <p className="text-sm text-zolo-dim">
             Problemas de etiquetas, posiciones duplicadas y duraciones que no cuadran.
             {queue.data ? ` ${queue.data.open_total} abiertos.` : ''}
           </p>
