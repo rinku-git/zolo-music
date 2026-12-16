@@ -1,5 +1,7 @@
 package com.zolo.music.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -57,8 +58,6 @@ import com.zolo.music.ui.viewmodel.AuthViewModel
 import com.zolo.music.ui.viewmodel.PlayerViewModel
 
 private val TopLevelRoutes = setOf("home", "search", "library", "settings")
-// Pantallas a pantalla completa: sin barra inferior ni mini reproductor.
-private val FullScreenRoutes = setOf("player", "queue")
 
 @Composable
 fun ZoloRoot(authViewModel: AuthViewModel = hiltViewModel()) {
@@ -112,102 +111,71 @@ private fun MainNavigation(
     var activeTab by rememberSaveable { mutableStateOf("home") }
     if (route != null && route in TopLevelRoutes) activeTab = route
 
-    val showChrome = route !in FullScreenRoutes
+    // Reproductor y cola viven como overlays sobre el NavHost: la pantalla de
+    // origen y el chrome (mini player + barra) quedan ya colocados detrás, así
+    // al minimizar el reproductor se revela la pantalla sin saltos ni parpadeo.
+    var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var queueOpen by rememberSaveable { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(if (showChrome) Modifier else Modifier.navigationBarsPadding()),
-    ) {
-        NavHost(
-            navController = navController,
-            startDestination = "home",
-            modifier = Modifier.weight(1f),
-            enterTransition = { fadeIn(animationSpec = tween(200)) },
-            exitTransition = { fadeOut(animationSpec = tween(200)) },
-            popEnterTransition = { fadeIn(animationSpec = tween(200)) },
-            popExitTransition = { fadeOut(animationSpec = tween(200)) },
-        ) {
-            composable("home") {
-                HomeScreen(
-                    user = user,
-                    onLogout = onLogout,
-                    onReleaseClick = { navController.navigate("release/$it") },
-                )
-            }
-            composable("search") {
-                SearchScreen(
-                    onArtistClick = { navController.navigate("artist/$it") },
-                    onReleaseClick = { navController.navigate("release/$it") },
-                    onCollectionClick = { kind, id -> navController.navigate("collection/$kind/$id") },
-                )
-            }
-            composable("collection/{kind}/{id}") {
-                CollectionScreen(onBack = { navController.popBackStack() })
-            }
-            composable("library") { PlaceholderScreen("Biblioteca", Icons.Filled.LibraryMusic) }
-            composable("settings") { PlaceholderScreen("Ajustes", Icons.Filled.Settings) }
-            composable("artist/{artistId}") {
-                ArtistScreen(
-                    onBack = { navController.popBackStack() },
-                    onReleaseClick = { navController.navigate("release/$it") },
-                )
-            }
-            composable("release/{releaseId}") {
-                ReleaseScreen(
-                    onBack = { navController.popBackStack() },
-                    onArtistClick = { navController.navigate("artist/$it") },
-                )
-            }
-            composable(
-                route = "player",
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) +
-                        fadeIn(animationSpec = tween(200))
-                },
-                exitTransition = { fadeOut(animationSpec = tween(180)) },
+    BackHandler(enabled = queueOpen) { queueOpen = false }
+    BackHandler(enabled = !queueOpen && playerOpen) { playerOpen = false }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            NavHost(
+                navController = navController,
+                startDestination = "home",
+                modifier = Modifier.weight(1f),
+                enterTransition = { fadeIn(animationSpec = tween(200)) },
+                exitTransition = { fadeOut(animationSpec = tween(200)) },
                 popEnterTransition = { fadeIn(animationSpec = tween(200)) },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(280)) +
-                        fadeOut(animationSpec = tween(220))
-                },
+                popExitTransition = { fadeOut(animationSpec = tween(200)) },
             ) {
-                PlayerScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenQueue = { navController.navigate("queue") },
-                    viewModel = playerViewModel,
+                composable("home") {
+                    HomeScreen(
+                        user = user,
+                        onLogout = onLogout,
+                        onReleaseClick = { navController.navigate("release/$it") },
+                    )
+                }
+                composable("search") {
+                    SearchScreen(
+                        onArtistClick = { navController.navigate("artist/$it") },
+                        onReleaseClick = { navController.navigate("release/$it") },
+                        onCollectionClick = { kind, id -> navController.navigate("collection/$kind/$id") },
+                    )
+                }
+                composable("collection/{kind}/{id}") {
+                    CollectionScreen(onBack = { navController.popBackStack() })
+                }
+                composable("library") { PlaceholderScreen("Biblioteca", Icons.Filled.LibraryMusic) }
+                composable("settings") { PlaceholderScreen("Ajustes", Icons.Filled.Settings) }
+                composable("artist/{artistId}") {
+                    ArtistScreen(
+                        onBack = { navController.popBackStack() },
+                        onReleaseClick = { navController.navigate("release/$it") },
+                    )
+                }
+                composable("release/{releaseId}") {
+                    ReleaseScreen(
+                        onBack = { navController.popBackStack() },
+                        onArtistClick = { navController.navigate("artist/$it") },
+                    )
+                }
+                composable("playlist/{playlistId}") {
+                    PlaylistScreen(onBack = { navController.popBackStack() })
+                }
+            }
+
+            if (playback.title != null) {
+                MiniPlayer(
+                    state = playback,
+                    onOpen = { playerOpen = true },
+                    onToggle = playerViewModel::toggle,
+                    onNext = playerViewModel::next,
                 )
             }
-            composable(
-                route = "queue",
-                enterTransition = {
-                    slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(260)) +
-                        fadeIn(animationSpec = tween(200))
-                },
-                exitTransition = { fadeOut(animationSpec = tween(180)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(200)) },
-                popExitTransition = {
-                    slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(240)) +
-                        fadeOut(animationSpec = tween(180))
-                },
-            ) {
-                QueueScreen(onBack = { navController.popBackStack() })
-            }
-            composable("playlist/{playlistId}") {
-                PlaylistScreen(onBack = { navController.popBackStack() })
-            }
-        }
 
-        if (showChrome && playback.title != null) {
-            MiniPlayer(
-                state = playback,
-                onOpen = { navController.navigate("player") },
-                onToggle = playerViewModel::toggle,
-                onNext = playerViewModel::next,
-            )
-        }
-
-        if (showChrome) {
             ZoloBottomBar(
                 currentRoute = activeTab,
                 onNavigate = { target ->
@@ -217,6 +185,35 @@ private fun MainNavigation(
                         restoreState = true
                     }
                 },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = playerOpen,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) +
+                fadeIn(animationSpec = tween(180)),
+            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(280)) +
+                fadeOut(animationSpec = tween(200)),
+        ) {
+            PlayerScreen(
+                onBack = { playerOpen = false },
+                onOpenQueue = { queueOpen = true },
+                viewModel = playerViewModel,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = queueOpen,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(260)) +
+                fadeIn(animationSpec = tween(180)),
+            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(240)) +
+                fadeOut(animationSpec = tween(160)),
+        ) {
+            QueueScreen(
+                onBack = { queueOpen = false },
+                viewModel = playerViewModel,
             )
         }
     }

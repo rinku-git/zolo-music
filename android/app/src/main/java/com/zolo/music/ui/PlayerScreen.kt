@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -174,6 +175,7 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 24.dp),
             ) {
                 PlayerEmptyTopBar(onBack = onBack)
@@ -205,6 +207,7 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 24.dp),
             ) {
                 PlayerTopBar(
@@ -243,12 +246,10 @@ private fun PlayerBackdrop(artUrl: String?, dominant: Color?) {
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                dominant,
-                                dominant.copy(alpha = 0.72f),
-                                dominant.copy(alpha = 0.35f),
-                                ZoloGraphite,
-                            ),
+                            0f to dominant,
+                            0.42f to dominant.copy(alpha = 0.92f),
+                            0.78f to dominant.copy(alpha = 0.55f),
+                            1f to ZoloGraphite,
                         ),
                     ),
             )
@@ -260,7 +261,7 @@ private fun PlayerBackdrop(artUrl: String?, dominant: Color?) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(if (dominant != null) 0.38f else 0.5f),
+                    .alpha(if (dominant != null) 0.16f else 0.5f),
                 loading = {},
                 error = {},
             )
@@ -268,13 +269,22 @@ private fun PlayerBackdrop(artUrl: String?, dominant: Color?) {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(if (dominant != null) 0x800A0A0A else 0xA60A0A0A),
-                                Color(if (dominant != null) 0xB80A0A0A else 0xDB0A0A0A),
-                                ZoloGraphite,
-                            ),
-                        ),
+                        if (dominant != null) {
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.38f to Color(0x330A0A0A),
+                                0.72f to Color(0xB30A0A0A),
+                                1f to ZoloGraphite,
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xA60A0A0A),
+                                    Color(0xDB0A0A0A),
+                                    ZoloGraphite,
+                                ),
+                            )
+                        },
                     ),
             )
         }
@@ -287,8 +297,8 @@ private fun PlayerBackdrop(artUrl: String?, dominant: Color?) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        ZoloGold.copy(alpha = if (dominant != null) 0.10f else 0.16f),
-                        ZoloGold.copy(alpha = if (dominant != null) 0.03f else 0.04f),
+                        ZoloGold.copy(alpha = if (dominant != null) 0.07f else 0.16f),
+                        ZoloGold.copy(alpha = if (dominant != null) 0.02f else 0.04f),
                         Color.Transparent,
                     ),
                     center = Offset(size.width * 0.5f, size.height * 0.32f),

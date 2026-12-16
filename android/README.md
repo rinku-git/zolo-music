@@ -118,16 +118,19 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   `EP · X`, `Artista · X`, `Género · X`, `Estado de ánimo · X`, `Lista · X`,
   `Favoritos`, `Descargas`, `Escuchado recientemente`, `Resultados de búsqueda`;
   `Tu música` si no hay contexto) y menú `…` (agregar a una lista, descargar /
-  cancelar / quitar descarga). Fondo con el **color dominante oscurecido de la
-  portada** animado al cambiar de pista, la portada ambiental atenuada y un
-  resplandor dorado sutil; portada grande cercana a la barra superior con
-  crossfade; título, artista y corazón de favorito. Barra de progreso fina
-  dorada con arrastre manual, tiempo transcurrido y restante (`-mm:ss`).
-  Controles: aleatorio, anterior, play/pausa dorado de 72 dp (con spinner al
-  cargar), siguiente y repetir (apagado → repetir todo → repetir una). Debajo de
-  los controles, a la derecha, el icono de **cola**. Al abrir el reproductor
-  sube deslizándose y al minimizarlo baja deslizándose (~280 ms) para volver
-  sin parpadeo a la pantalla anterior. Estados vacíos y de error con estilo Zolo.
+  cancelar / quitar descarga). Reproductor y cola son **overlays** sobre la
+  pantalla de origen (que sigue montada detrás con su mini player y barra), así
+  al abrir el reproductor sube deslizándose y al minimizarlo baja (~280 ms)
+  revelando la pantalla anterior ya colocada, sin saltos ni parpadeo. Fondo con
+  el **color dominante** de la portada como degradado principal animado al
+  cambiar de pista (saturado y oscurecido para mantener contraste), la portada
+  ambiental muy atenuada encima y un resplandor dorado sutil; portada grande
+  cercana a la barra superior con crossfade; título, artista y corazón de
+  favorito. Barra de progreso fina dorada con arrastre manual, tiempo
+  transcurrido y restante (`-mm:ss`). Controles: aleatorio, anterior, play/pausa
+  dorado de 72 dp (con spinner al cargar), siguiente y repetir (apagado →
+  repetir todo → repetir una). Debajo de los controles, a la derecha, el icono
+  de **cola**. Estados vacíos y de error con estilo Zolo.
 - **Shuffle del reproductor** alterna el orden aleatorio sobre la cola actual sin
   cortar la pista; el botón está desactivado con menos de dos pistas. El aleatorio
   del álbum usa ese mismo modo de Media3, así que su botón se enciende en dorado
