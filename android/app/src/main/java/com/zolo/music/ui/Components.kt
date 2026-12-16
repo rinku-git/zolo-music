@@ -22,14 +22,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +49,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -268,6 +278,182 @@ fun SearchSectionHeader(title: String, count: Int) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
     )
+}
+
+/** Fila de pista con portada y menú completo, usada en resultados y colecciones. */
+@Composable
+fun RecordingMenuRow(
+    recording: RecordingSummaryDto,
+    isCurrent: Boolean,
+    isFavorite: Boolean,
+    download: DownloadItemUi?,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleDownload: () -> Unit,
+    onEnqueue: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+) {
+    val enabled = recording.hasFile
+    var menuOpen by remember { mutableStateOf(false) }
+    val titleColor = when {
+        isCurrent -> ZoloGold
+        enabled -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArt(url = recording.artUrl, name = recording.title, size = 48.dp, corner = 6.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = recording.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val artists = recording.artists.joinToString(", ")
+            if (artists.isNotBlank()) {
+                Text(
+                    text = artists,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (isFavorite) {
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = "Favorita",
+                tint = ZoloGold,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text = formatDuration((recording.durationMs ?: 0).toLong()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box {
+            IconButton(onClick = { menuOpen = true }, enabled = enabled) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = "Opciones de la pista",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Reproducir") },
+                    leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onClick()
+                    },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos")
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onToggleFavorite()
+                    },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            when {
+                                download == null -> "Descargar"
+                                download.isActive -> "Cancelar descarga"
+                                else -> "Quitar descarga"
+                            },
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onToggleDownload()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Agregar a la fila") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onEnqueue()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Agregar a una lista") },
+                    leadingIcon = { Icon(Icons.Filled.PlaylistAdd, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onAddToPlaylist()
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Avatar circular de artista con iniciales como respaldo. */
+@Composable
+fun ArtistCircleAvatar(
+    url: String?,
+    name: String,
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val shape = CircleShape
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        val fallback = initials(name)
+        if (url.isNullOrBlank()) {
+            CircleInitials(text = fallback, size = size)
+        } else {
+            SubcomposeAsyncImage(
+                model = url,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = { CircleInitials(text = fallback, size = size) },
+                error = { CircleInitials(text = fallback, size = size) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CircleInitials(text: String, size: Dp) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            color = ZoloGold,
+            fontWeight = FontWeight.Bold,
+            fontSize = (size.value / 2.8f).sp,
+        )
+    }
 }
 
 @Composable

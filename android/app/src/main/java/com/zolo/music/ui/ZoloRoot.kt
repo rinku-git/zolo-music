@@ -124,7 +124,16 @@ private fun MainNavigation(
                     onReleaseClick = { navController.navigate("release/$it") },
                 )
             }
-            composable("search") { PlaceholderScreen("Buscar", Icons.Filled.Search) }
+            composable("search") {
+                SearchScreen(
+                    onArtistClick = { navController.navigate("artist/$it") },
+                    onReleaseClick = { navController.navigate("release/$it") },
+                    onCollectionClick = { kind, id -> navController.navigate("collection/$kind/$id") },
+                )
+            }
+            composable("collection/{kind}/{id}") {
+                CollectionScreen(onBack = { navController.popBackStack() })
+            }
             composable("library") { PlaceholderScreen("Biblioteca", Icons.Filled.LibraryMusic) }
             composable("settings") { PlaceholderScreen("Ajustes", Icons.Filled.Settings) }
             composable("artist/{artistId}") {

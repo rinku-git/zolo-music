@@ -87,6 +87,41 @@ data class ArtistPopularDto(
 )
 
 @Serializable
+data class GenreCardDto(
+    val id: String,
+    val name: String,
+    @SerialName("track_count") val trackCount: Int = 0,
+    @SerialName("art_url") val artUrl: String? = null,
+)
+
+@Serializable
+data class GenresResponseDto(
+    val genres: List<GenreCardDto> = emptyList(),
+)
+
+@Serializable
+data class MoodDto(
+    val id: String,
+    val label: String,
+    @SerialName("track_count") val trackCount: Int = 0,
+    @SerialName("art_url") val artUrl: String? = null,
+)
+
+@Serializable
+data class MoodsResponseDto(
+    val moods: List<MoodDto> = emptyList(),
+)
+
+@Serializable
+data class ExploreCollectionDto(
+    val id: String = "",
+    val kind: String = "",
+    val title: String = "",
+    @SerialName("track_count") val trackCount: Int = 0,
+    val recordings: List<RecordingSummaryDto> = emptyList(),
+)
+
+@Serializable
 data class ArtistRefDto(
     val id: String,
     val name: String,

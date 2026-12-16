@@ -9,9 +9,9 @@ UI. Incluye login, inicio con “Escuchado recientemente” y “Recién agregad
 mini player, detalle de artista/edición, búsqueda de artistas/ediciones/pistas,
 cola reproducible, favoritos, listas propias, reproducción en background con
 Media3, renovación de URLs firmadas de B2 y descargas de pistas para escuchar
-sin conexión (`DownloadService` + `SimpleCache`). Las pestañas Buscar,
-Biblioteca y Ajustes muestran por ahora un placeholder; su UI anterior sigue en
-el código para reconstruirla una por una. Todavía no incluye Room ni Paging 3.
+sin conexión (`DownloadService` + `SimpleCache`). Las pestañas Biblioteca y
+Ajustes muestran por ahora un placeholder; su UI anterior sigue en el código
+para reconstruirla una por una. Todavía no incluye Room ni Paging 3.
 
 ## Stack
 
@@ -78,7 +78,7 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   └─ Inicio: Escuchado recientemente | Recién agregados
        ├─ Edición → pistas
        └─ MiniPlayer → Reproduciendo (Media3) → Cola
-     Buscar · Biblioteca · Ajustes (en construcción)
+     Buscar (Explorar + resultados) · Biblioteca · Ajustes (en construcción)
 ```
 
 - **Inicio** muestra “Escuchado recientemente” desde el servidor
@@ -123,9 +123,24 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   Incluye portada, título/artista, play/pausa, siguiente y toque para abrir el
   reproductor completo.
 - Las pistas sin archivo (`has_file=false`) se muestran deshabilitadas.
-- **Buscar** filtra con 350 ms de espera y sin resultados vacíos; tocar una
-  pista encola el resto de resultados de esa búsqueda. El icono de la fila abre
-  un panel para marcar la pista como favorita o agregarla a una lista.
+- **Buscar** (pestaña): cabecera fija con título “Buscar” y barra tipo píldora
+  (“¿Qué quieres escuchar?”), sin abrir el teclado al entrar. Sin consulta
+  muestra **Explorar**: cuadrícula de 2 columnas de **Géneros**
+  (`GET /v1/genres`, tarjeta con portada de fondo, degradado y “N canciones”) y
+  un riel de **Estados de ánimo** (`GET /v1/moods`, derivados de las etiquetas
+  de género con un mapa curado en el backend; solo aparecen los que tienen
+  pistas). Al escribir, debounce de 350 ms, chips `Todo · Artistas · Álbumes ·
+  Pistas` y resultados: artistas en riel de avatares circulares, álbumes en riel
+  de tarjetas y pistas con portada y menú completo (reproducir, favorito,
+  descarga, fila y lista); tocar una pista reproduce el resto de resultados como
+  cola. El filtro `Álbumes` usa cuadrícula de 2 columnas. La consulta se conserva
+  al volver de un detalle.
+- **Colección** (`CollectionScreen`, rutas `collection/{kind}/{id}`): pantalla de
+  un género o estado de ánimo con barra superior que muestra el título al hacer
+  scroll, etiqueta Género/Estado de ánimo, título, “N canciones”, play/pausa
+  dorado y aleatorio, y lista de pistas con portada y menú completo
+  (`GET /v1/genres/{id}` o `GET /v1/moods/{id}`). La barra inferior sigue
+  resaltando Buscar y el mini-player permanece visible.
 - **Favoritos** lista las grabaciones marcadas; tocar una reproduce el resto
   como cola y el corazón de la fila la quita.
 - **Listas** permite crear listas, abrirlas, renombrarlas, borrarlas y quitar
@@ -198,11 +213,11 @@ android/
 │  │  └─ PlaybackDataSource   # ResolvingDataSource + reintento 401/403
 │  ├─ ui/
 │  │  ├─ HomeScreen, LoginScreen, PlaceholderScreen, Brand
-│  │  ├─ LibraryScreen, SearchScreen, ArtistScreen, ReleaseScreen,
-│  │  │  PlayerScreen, QueueScreen, PlaylistScreen,
+│  │  ├─ LibraryScreen, SearchScreen, CollectionScreen, ArtistScreen,
+│  │  │  ReleaseScreen, PlayerScreen, QueueScreen, PlaylistScreen,
 │  │  │  LibraryCollections (Favoritos/Listas)
-│  │  ├─ AddToPlaylistSheet   # favorito + lista desde búsqueda
-│  │  ├─ Components.kt        # top bar, portada, mini-player, footer
+│  │  ├─ AddToPlaylistSheet   # favorito + lista desde una pista
+│  │  ├─ Components.kt        # top bar, portada, filas de pista, mini-player
 │  │  └─ viewmodel/           # Hilt ViewModels (home, search, library, playlist…)
 │  └─ di/NetworkModule.kt, OfflineModule.kt
 └─ gradle/libs.versions.toml
@@ -217,6 +232,10 @@ POST /v1/auth/logout
 GET  /v1/artists?limit=50&with_releases=1[&after=...]
 GET  /v1/artists/{id}
 GET  /v1/artists/{id}/popular?limit=5
+GET  /v1/genres
+GET  /v1/genres/{id}
+GET  /v1/moods
+GET  /v1/moods/{id}
 GET  /v1/releases?limit=50[&after=...][&sort=newest]
 GET  /v1/releases/{id}
 GET  /v1/search?q=&limit=50
@@ -249,17 +268,17 @@ DELETE /v1/playlists/{id}/items/{itemId}
   registro queda siempre activo y se informa en la política de privacidad. El
   historial local de DataStore solo actúa como respaldo cuando la API no responde.
 - Las notificaciones del icono de campana todavía no existen y las pestañas
-  Buscar, Biblioteca y Ajustes están en construcción.
+  Biblioteca y Ajustes están en construcción.
+- Los estados de ánimo son heurísticos: se derivan del nombre de los géneros
+  etiquetados en los MP3 (no hay metadato de mood); si faltan etiquetas de
+  género, pueden aparecer menos moods o compartir pistas entre varios.
 - Las descargas no se cifran y viven en el almacenamiento privado de la app;
   no hay límite ni expulsión automática (`NoOpCacheEvictor`): se borran a mano.
 - Favoritos y listas siguen requiriendo conexión; no hay caché local de la
   biblioteca.
 - La cola no se guarda entre reinicios: si el proceso muere, se pierde.
-- Las pistas que vienen de la búsqueda se reproducen sin carátula porque el
-  endpoint de búsqueda no devuelve `art_url` por grabación. En favoritos y
-  listas sí hay carátula.
-- No se pueden añadir pistas a una lista desde una edición ni desde la cola;
-  por ahora se hace desde la búsqueda.
+- No se pueden añadir pistas a una lista desde la cola; sí desde el menú de
+  cada pista en ediciones, artistas, búsqueda y colecciones.
 - Las portadas usan `art_url` firmada de 60 min. Si una pantalla queda abierta
   más tiempo, Coil puede mostrar el placeholder hasta recargar.
 - El servidor puede tardar en despertar tras un despliegue; los timeouts son

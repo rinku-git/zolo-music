@@ -367,6 +367,14 @@ func (s *server) searchCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	s.attachArtistArts(r.Context(), results.Artists)
 	s.attachReleaseArts(r.Context(), results.Releases)
+	ids := make([]string, 0, len(results.Recordings))
+	for _, rec := range results.Recordings {
+		ids = append(ids, rec.ID)
+	}
+	urls := s.recordingArtURLs(r.Context(), ids)
+	for i := range results.Recordings {
+		results.Recordings[i].ArtURL = urls[results.Recordings[i].ID]
+	}
 	writeJSON(w, http.StatusOK, results)
 }
 

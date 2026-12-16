@@ -37,6 +37,18 @@ interface ZoloApi {
         @Query("limit") limit: Int,
     ): ArtistPopularDto
 
+    @GET("v1/genres")
+    suspend fun genres(): GenresResponseDto
+
+    @GET("v1/genres/{id}")
+    suspend fun genre(@Path("id") id: String): ExploreCollectionDto
+
+    @GET("v1/moods")
+    suspend fun moods(): MoodsResponseDto
+
+    @GET("v1/moods/{id}")
+    suspend fun mood(@Path("id") id: String): ExploreCollectionDto
+
     @GET("v1/releases")
     suspend fun releases(
         @Query("limit") limit: Int,

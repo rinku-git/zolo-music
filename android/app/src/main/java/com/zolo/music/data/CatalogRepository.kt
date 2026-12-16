@@ -21,6 +21,14 @@ class CatalogRepository @Inject constructor(
     suspend fun artistPopular(id: String): List<ArtistPopularTrackDto> =
         apiCall(json) { api.artistPopular(id, limit = 5) }.tracks
 
+    suspend fun genres() = apiCall(json) { api.genres() }.genres
+
+    suspend fun moods() = apiCall(json) { api.moods() }.moods
+
+    suspend fun genre(id: String) = apiCall(json) { api.genre(id) }
+
+    suspend fun mood(id: String) = apiCall(json) { api.mood(id) }
+
     suspend fun releases(after: String?, sort: String? = null, limit: Int = 50) =
         apiCall(json) { api.releases(limit = limit, after = after, sort = sort) }
 

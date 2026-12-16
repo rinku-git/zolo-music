@@ -134,6 +134,7 @@ type RecordingSummary struct {
 	Artists    []string `json:"artists,omitempty"`
 	DurationMS *int     `json:"duration_ms,omitempty"`
 	HasFile    bool     `json:"has_file"`
+	ArtURL     string   `json:"art_url,omitempty"`
 }
 
 // SearchResults agrupa los resultados por tipo.
