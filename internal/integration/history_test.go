@@ -124,6 +124,43 @@ func TestHistoryHTTPFlowAgainstPostgres(t *testing.T) {
 		t.Fatalf("reintento aceptó %d escuchas", accepted.Accepted)
 	}
 
+	// El mismo evento reenviado con la posición final actualiza la fila, no la duplica.
+	update := map[string]any{
+		"events": []map[string]any{{
+			"client_event_id": uuidA, "recording_id": rec1, "played_at": now.Add(-2 * time.Minute),
+			"ms_played": 60000, "completed": true,
+		}},
+	}
+	rr = doJSON(t, h, http.MethodPost, "/v1/history/plays", bearer, update)
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("actualizar escucha = %d: %s", rr.Code, rr.Body.String())
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &accepted); err != nil {
+		t.Fatal(err)
+	}
+	if accepted.Accepted != 0 {
+		t.Fatalf("la actualización contó %d inserciones", accepted.Accepted)
+	}
+	var storedMs int
+	var storedCompleted bool
+	if err := p.QueryRow(ctx,
+		`SELECT ms_played, completed FROM play_history WHERE user_id = $1 AND client_event_id = $2`,
+		user.User.ID, uuidA).Scan(&storedMs, &storedCompleted); err != nil {
+		t.Fatalf("leer escucha actualizada: %v", err)
+	}
+	if storedMs != 60000 || !storedCompleted {
+		t.Fatalf("escucha actualizada = ms %d, completed %v", storedMs, storedCompleted)
+	}
+	var eventCount int
+	if err := p.QueryRow(ctx,
+		`SELECT count(*) FROM play_history WHERE user_id = $1 AND client_event_id = $2`,
+		user.User.ID, uuidA).Scan(&eventCount); err != nil {
+		t.Fatal(err)
+	}
+	if eventCount != 1 {
+		t.Fatalf("el reenvío duplicó la escucha: %d filas", eventCount)
+	}
+
 	rr = doJSON(t, h, http.MethodGet, "/v1/history/recent?limit=10", bearer, nil)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("historial = %d: %s", rr.Code, rr.Body.String())

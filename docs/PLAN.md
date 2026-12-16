@@ -251,7 +251,7 @@ musicapp-sync scan --root "D:\Musica" --out informe.html --json informe.json
 
 # Sincronización reanudable (M2, implementado)
 musicapp-sync sync --root "D:\Musica" \
-  --api https://musicapp-api-jf2c.onrender.com \
+  --api https://musicapp-api-production.up.railway.app \
   --concurrency 4 \
   --skip-existing
 ```
@@ -713,11 +713,14 @@ almacenamiento.
 futuros agregados (populares globales, canciones y artistas similares).
 
 - `POST /v1/history/plays` recibe lotes de hasta 200 escuchas. Cada evento lleva un
-  `client_event_id` (UUID del dispositivo) con índice único por usuario, así que un
-  reintento no duplica nada. Una grabación inexistente se ignora sin fallar el lote.
+  `client_event_id` (UUID del dispositivo) con índice único por usuario: al cruzar
+  el umbral se inserta y al terminar la pista se reenvía para actualizar
+  `ms_played`/`completed` sin duplicar. Una grabación inexistente se ignora sin
+  fallar el lote.
 - Una escucha cuenta a partir de **30 s o la mitad de la pista**, lo que ocurra
-  primero. Android cierra la escucha al cambiar de canción, al vaciar la cola y al
-  terminar; envía el lote desde la cola persistente en `HistoryRepository`.
+  primero. Android la envía en cuanto cruza el umbral, sin esperar al cambio de
+  pista, así no se pierde si se cierra la app; al terminar la actualiza desde la
+  cola persistente de `HistoryRepository`.
 - `GET /v1/history/recent?limit=` devuelve las últimas grabaciones distintas del
   usuario, de la más reciente a la más antigua. Es la fuente de "Escuchado
   recientemente" en Inicio; el historial local de DataStore queda como respaldo

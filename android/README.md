@@ -53,7 +53,7 @@ La URL de la API se compila en `BuildConfig.API_BASE_URL`. Por defecto apunta a
 staging:
 
 ```text
-https://musicapp-api-jf2c.onrender.com/
+https://musicapp-api-production.up.railway.app/
 ```
 
 Para cambiarla:
@@ -226,9 +226,10 @@ DELETE /v1/playlists/{id}/items/{itemId}
   las descargas pendientes se reanudan solas.
 - Las escuchas se envían al servidor (`POST /v1/history/plays`) en lotes
   idempotentes desde una cola persistente. Cuenta una escucha a partir de 30 s o
-  de la mitad de la pista; el registro queda siempre activo y se informa en la
-  política de privacidad. El historial local de DataStore solo actúa como respaldo
-  cuando la API no responde.
+  de la mitad de la pista: en ese momento se envía, y al terminar se actualiza con
+  la posición final usando el mismo `client_event_id`, así que no se duplica. El
+  registro queda siempre activo y se informa en la política de privacidad. El
+  historial local de DataStore solo actúa como respaldo cuando la API no responde.
 - Las notificaciones del icono de campana todavía no existen y las pestañas
   Buscar, Biblioteca y Ajustes están en construcción.
 - Las descargas no se cifran y viven en el almacenamiento privado de la app;
@@ -243,8 +244,8 @@ DELETE /v1/playlists/{id}/items/{itemId}
   por ahora se hace desde la búsqueda.
 - Las portadas usan `art_url` firmada de 60 min. Si una pantalla queda abierta
   más tiempo, Coil puede mostrar el placeholder hasta recargar.
-- El servidor Render free puede tardar en despertar; los timeouts son 75 s de
-  lectura y 120 s por llamada.
+- El servidor puede tardar en despertar tras un despliegue; los timeouts son
+  75 s de lectura y 120 s por llamada.
 - No hay UI para cambiar servidor, cerrar todas las sesiones ni configurar TOTP.
 - El APK de release no está firmado para distribución; es una instancia privada.
 

@@ -11,7 +11,6 @@ import com.zolo.music.data.api.PlaysRequestDto
 import com.zolo.music.data.api.ZoloApi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -53,10 +52,20 @@ class HistoryRepository @Inject constructor(
 
     private val pendingKey = stringPreferencesKey("pending")
 
-    suspend fun enqueue(recordingId: String, playedAtMs: Long, msPlayed: Int, completed: Boolean) {
+    /**
+     * Guarda o actualiza una escucha con un [clientEventId] estable. Al cruzar el umbral
+     * se crea; al terminar la pista se reenvía con la posición final y no se duplica.
+     */
+    suspend fun record(
+        recordingId: String,
+        clientEventId: String,
+        playedAtMs: Long,
+        msPlayed: Int,
+        completed: Boolean,
+    ) {
         if (recordingId.isBlank()) return
         val play = PendingPlay(
-            clientEventId = UUID.randomUUID().toString(),
+            clientEventId = clientEventId,
             recordingId = recordingId,
             playedAtMs = playedAtMs,
             msPlayed = msPlayed.coerceIn(0, MAX_PLAYED_MS),
@@ -64,7 +73,18 @@ class HistoryRepository @Inject constructor(
         )
         context.playQueueDataStore.edit { prefs ->
             val current = decode(prefs[pendingKey])
-            val updated = (current + play).takeLast(MAX_PENDING)
+            val existing = current.firstOrNull { it.clientEventId == play.clientEventId }
+            val merged = if (existing == null) {
+                play
+            } else {
+                play.copy(
+                    playedAtMs = minOf(existing.playedAtMs, play.playedAtMs),
+                    msPlayed = maxOf(existing.msPlayed, play.msPlayed),
+                    completed = existing.completed || play.completed,
+                )
+            }
+            val updated = (current.filterNot { it.clientEventId == play.clientEventId } + merged)
+                .takeLast(MAX_PENDING)
             prefs[pendingKey] = json.encodeToString(updated)
         }
     }

@@ -48,7 +48,6 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _recentTracks.value = recents.tracks.first()
         }
-        loadRecents()
         refresh()
     }
 

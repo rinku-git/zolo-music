@@ -18,6 +18,7 @@ import com.zolo.music.data.RecentTrack
 import com.zolo.music.data.api.ReleaseDetailDto
 import com.zolo.music.data.api.ReleaseTrackDto
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -112,12 +113,25 @@ class PlaybackController @Inject constructor(
     private fun finishPlay(completed: Boolean) {
         val play = snapshot ?: return
         snapshot = null
-        val qualifies = play.positionMs >= MIN_PLAY_MS ||
-            (play.durationMs > 0 && play.positionMs >= play.durationMs / 2)
-        if (!qualifies) return
+        if (!play.qualifies()) return
         val startedAtMs = System.currentTimeMillis() - play.positionMs
         scope.launch {
-            history.enqueue(play.recordingId, startedAtMs, play.positionMs.toInt(), completed)
+            history.record(play.recordingId, play.clientEventId, startedAtMs, play.positionMs.toInt(), completed)
+            history.flush()
+        }
+    }
+
+    /**
+     * Envía la escucha en cuanto cruza el umbral, sin esperar al cambio de pista. Así no se
+     * pierde si la app se cierra o el reproductor se detiene; al terminar se actualiza.
+     */
+    private fun flushProgress() {
+        val play = snapshot ?: return
+        if (play.sent || !play.qualifies()) return
+        snapshot = play.copy(sent = true)
+        val startedAtMs = System.currentTimeMillis() - play.positionMs
+        scope.launch {
+            history.record(play.recordingId, play.clientEventId, startedAtMs, play.positionMs.toInt(), false)
             history.flush()
         }
     }
@@ -146,7 +160,10 @@ class PlaybackController @Inject constructor(
         scope.launch { history.flush() }
         ticker = scope.launch {
             while (isActive) {
-                controller?.let { refresh(it, positionOnly = true) }
+                controller?.let { player ->
+                    refresh(player, positionOnly = true)
+                    flushProgress()
+                }
                 delay(500)
             }
         }
@@ -337,12 +354,14 @@ class PlaybackController @Inject constructor(
     private fun refresh(player: Player, positionOnly: Boolean = false) {
         val metadata = player.currentMediaItem?.mediaMetadata
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
+        val position = player.currentPosition.coerceAtLeast(0L)
         player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }?.let { id ->
-            snapshot = PlaySnapshot(
-                recordingId = id,
-                positionMs = player.currentPosition.coerceAtLeast(0L),
-                durationMs = duration,
-            )
+            val current = snapshot
+            snapshot = if (current != null && current.recordingId == id) {
+                current.copy(positionMs = position, durationMs = duration)
+            } else {
+                PlaySnapshot(recordingId = id, positionMs = position, durationMs = duration)
+            }
         }
 
         if (positionOnly) {
@@ -401,7 +420,12 @@ private data class PlaySnapshot(
     val recordingId: String,
     val positionMs: Long,
     val durationMs: Long,
-)
+    val clientEventId: String = UUID.randomUUID().toString(),
+    val sent: Boolean = false,
+) {
+    fun qualifies(): Boolean =
+        positionMs >= MIN_PLAY_MS || (durationMs > 0 && positionMs >= durationMs / 2)
+}
 
 /** Una escucha cuenta a partir de 30 s o de la mitad de la pista. */
 private const val MIN_PLAY_MS = 30_000L

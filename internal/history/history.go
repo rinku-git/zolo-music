@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -50,7 +51,8 @@ type Service struct {
 func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // Record guarda un lote de escuchas y devuelve cuántas se insertaron. Las que ya
-// existían (mismo client_event_id) o apuntan a grabaciones inexistentes se ignoran.
+// existían (mismo client_event_id) se actualizan con la posición final, así que un
+// reenvío no duplica la escucha. Las grabaciones inexistentes se ignoran.
 func (s *Service) Record(ctx context.Context, userID string, events []PlayEvent) (int, error) {
 	if len(events) > MaxBatch {
 		return 0, ErrInvalid
@@ -67,17 +69,30 @@ func (s *Service) Record(ctx context.Context, userID string, events []PlayEvent)
 		if ev.PlayedAt.After(now.Add(maxFutureSkew)) {
 			return 0, ErrInvalid
 		}
-		tag, err := tx.Exec(ctx, `
+		// El mismo `client_event_id` puede reenviarse: al cruzar el umbral se crea la
+		// escucha y al terminar la pista se completa con la posición final.
+		var isNew bool
+		err := tx.QueryRow(ctx, `
 			INSERT INTO play_history (user_id, recording_id, played_at, ms_played, completed, client_event_id)
 			SELECT $1, rec.id, $3, $4, $5, $6
 			FROM recordings rec
 			WHERE rec.id = $2 AND rec.deleted_at IS NULL
-			ON CONFLICT (user_id, client_event_id) WHERE client_event_id IS NOT NULL DO NOTHING`,
-			userID, ev.RecordingID, ev.PlayedAt, ev.MsPlayed, ev.Completed, ev.ClientEventID)
+			ON CONFLICT (user_id, client_event_id) WHERE client_event_id IS NOT NULL
+			DO UPDATE SET
+				ms_played = GREATEST(play_history.ms_played, EXCLUDED.ms_played),
+				completed = play_history.completed OR EXCLUDED.completed
+			RETURNING (xmax = 0)`,
+			userID, ev.RecordingID, ev.PlayedAt, ev.MsPlayed, ev.Completed, ev.ClientEventID).Scan(&isNew)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// La grabación no existe: se ignora sin tumbar el lote.
+			continue
+		}
 		if err != nil {
 			return 0, err
 		}
-		inserted += int(tag.RowsAffected())
+		if isNew {
+			inserted++
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, err
