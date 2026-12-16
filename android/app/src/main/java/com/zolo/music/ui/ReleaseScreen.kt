@@ -260,6 +260,10 @@ private fun ReleaseContent(
     val currentId = playback.queue.getOrNull(playback.currentIndex)?.mediaId
     val artist = release.albumArtist
     val albumActive = currentId != null && playable.any { it.recordingId == currentId }
+    // Multi-disco si el servidor lo detectó o si las pistas traen más de un disco.
+    // Las pistas sin disc_no se agrupan como disco 1.
+    val multiDisc = release.discCount > 1 ||
+        release.tracks.mapNotNull { it.discNo }.distinct().size > 1
 
     val onToggleDownload: () -> Unit = {
         if (allDownloaded || active > 0) {
@@ -324,6 +328,7 @@ private fun ReleaseContent(
                     text = listOfNotNull(
                         releaseTypeLabel(release.type),
                         release.year?.toString(),
+                        if (multiDisc) "${release.discCount} discos" else null,
                         "${release.tracks.size} pistas",
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
@@ -373,24 +378,38 @@ private fun ReleaseContent(
             key = { _, track -> track.id },
         ) { index, track ->
             val download = downloadState.itemFor(track.recordingId)
-            TrackRow(
-                track = track,
-                index = index,
-                isCurrent = track.recordingId.isNotBlank() && track.recordingId == currentId,
-                isFavorite = track.recordingId in favoriteIds,
-                download = download,
-                onClick = { onPlay(index) },
-                onToggleFavorite = { onToggleTrackFavorite(track.recordingId) },
-                onToggleDownload = {
-                    if (download != null) {
-                        onRemoveDownload(track.recordingId)
-                    } else {
-                        onDownloadTrack(track.toDownloadTrack(release))
-                    }
-                },
-                onEnqueue = { onEnqueueTrack(track) },
-                onAddToPlaylist = { onAddTrackToPlaylist(track) },
-            )
+            val discNo = track.discNo ?: 1
+            val showDiscHeader = multiDisc &&
+                (index == 0 || (release.tracks[index - 1].discNo ?: 1) != discNo)
+            Column {
+                if (showDiscHeader) {
+                    Text(
+                        text = "Disco $discNo",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    )
+                }
+                TrackRow(
+                    track = track,
+                    index = index,
+                    isCurrent = track.recordingId.isNotBlank() && track.recordingId == currentId,
+                    isFavorite = track.recordingId in favoriteIds,
+                    download = download,
+                    onClick = { onPlay(index) },
+                    onToggleFavorite = { onToggleTrackFavorite(track.recordingId) },
+                    onToggleDownload = {
+                        if (download != null) {
+                            onRemoveDownload(track.recordingId)
+                        } else {
+                            onDownloadTrack(track.toDownloadTrack(release))
+                        }
+                    },
+                    onEnqueue = { onEnqueueTrack(track) },
+                    onAddToPlaylist = { onAddTrackToPlaylist(track) },
+                )
+            }
         }
     }
 }

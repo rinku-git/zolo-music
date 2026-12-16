@@ -90,11 +90,14 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   hay notificaciones.
 - **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
 - **Detalle de álbum/sencillo/EP** (`ReleaseScreen`): la cabecera muestra el tipo
-  (Álbum, Sencillo, EP…), reproducir, aleatorio (reemplaza la cola con el álbum
-  mezclado), guardar en la biblioteca (favorito del álbum, `PUT/DELETE
+  (Álbum, Sencillo, EP…), el año, el número de discos si es multi-disco y el total
+  de pistas; reproduce, aleatorio (reemplaza la cola con el álbum mezclado),
+  guardar en la biblioteca (favorito del álbum, `PUT/DELETE
   /v1/releases/{id}/favorite`), descargar con toggle, y el menú `…` con agregar a
-  la fila, agregar a una lista e ir al artista. Cada pista tiene su menú con
-  favorito, descarga, fila y lista. La barra inferior y el mini-player siempre
+  la fila, agregar a una lista e ir al artista. Si la edición tiene varios discos,
+  las pistas se agrupan bajo encabezados “Disco 1”, “Disco 2”… El backend calcula
+  `disc_count` a partir de los `disc_no` de las pistas. Cada pista tiene su menú
+  con favorito, descarga, fila y lista. La barra inferior y el mini-player siempre
   están visibles salvo en el reproductor y la cola.
 - **Shuffle del reproductor** alterna el orden aleatorio sobre la cola actual sin
   cortar la pista; el botón está desactivado con menos de dos pistas. El aleatorio

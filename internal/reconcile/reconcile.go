@@ -33,6 +33,7 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 type Summary struct {
 	SearchVectors  int64         `json:"search_vectors"`
 	ReleaseTypes   int64         `json:"release_types"`
+	ReleaseDiscs   int64         `json:"release_discs"`
 	ReviewItems    int64         `json:"review_items"`
 	Candidates     int64         `json:"candidates"`
 	Duration       time.Duration `json:"-"`
@@ -53,6 +54,7 @@ func (s *Service) Run(ctx context.Context) (Summary, error) {
 	}{
 		{"search_vector", &sum.SearchVectors, searchVectorSQL},
 		{"release_type", &sum.ReleaseTypes, releaseTypeSQL},
+		{"release_discs", &sum.ReleaseDiscs, releaseDiscCountSQL},
 		{"review_problems", &sum.ReviewItems, reviewProblemsSQL},
 		{"review_positions", &sum.ReviewItems, reviewPositionsSQL},
 		{"review_durations", &sum.ReviewItems, reviewDurationsSQL},
@@ -98,6 +100,9 @@ WHERE rec.id = $1::uuid AND rec.deleted_at IS NULL
 	if releaseID != "" {
 		if _, err := s.pool.Exec(ctx, touchReleaseTypeSQL, releaseID); err != nil {
 			return fmt.Errorf("ajustar tipo de edición: %w", err)
+		}
+		if _, err := s.pool.Exec(ctx, touchReleaseDiscSQL, releaseID); err != nil {
+			return fmt.Errorf("ajustar discos de la edición: %w", err)
 		}
 	}
 	return nil
@@ -155,6 +160,33 @@ WHERE r.id = $1::uuid
       WHEN c.n <= 3 THEN 'ep'
       ELSE 'album'
   END`
+
+const releaseDiscCountSQL = `
+WITH counts AS (
+    SELECT r.id AS release_id,
+           GREATEST(1, count(DISTINCT COALESCE(rt.disc_no, 1))) AS n
+    FROM releases r
+    LEFT JOIN release_tracks rt ON rt.release_id = r.id
+    WHERE r.deleted_at IS NULL
+    GROUP BY r.id
+)
+UPDATE releases r
+SET disc_count = c.n
+FROM counts c
+WHERE r.id = c.release_id
+  AND r.disc_count IS DISTINCT FROM c.n`
+
+const touchReleaseDiscSQL = `
+WITH counts AS (
+    SELECT GREATEST(1, count(DISTINCT COALESCE(disc_no, 1))) AS n
+    FROM release_tracks
+    WHERE release_id = $1::uuid
+)
+UPDATE releases r
+SET disc_count = c.n
+FROM counts c
+WHERE r.id = $1::uuid
+  AND r.disc_count IS DISTINCT FROM c.n`
 
 const releaseTypeSQL = `
 WITH counts AS (

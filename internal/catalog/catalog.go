@@ -71,6 +71,7 @@ type Release struct {
 	Year        *int       `json:"year,omitempty"`
 	AlbumArtist *ArtistRef `json:"album_artist,omitempty"`
 	TrackCount  int        `json:"track_count"`
+	DiscCount   int        `json:"disc_count"`
 	HasArt      bool       `json:"has_art"`
 	ArtURL      string     `json:"art_url,omitempty"`
 	norm        string
@@ -334,6 +335,7 @@ func (s *Service) releasesByArtist(ctx context.Context, artistID string, limit i
 	rows, err := s.pool.Query(ctx, `
 		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
 			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			COALESCE(r.disc_count, 1),
 			EXISTS (
 				SELECT 1 FROM release_tracks rt
 				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
@@ -358,7 +360,7 @@ func scanReleases(rows pgx.Rows) ([]Release, error) {
 		var r Release
 		var artistID, artistName *string
 		if err := rows.Scan(&r.ID, &r.Title, &r.norm, &r.Type, &r.Year, &artistID, &artistName,
-			&r.TrackCount, &r.HasArt); err != nil {
+			&r.TrackCount, &r.DiscCount, &r.HasArt); err != nil {
 			return nil, err
 		}
 		if artistID != nil && artistName != nil {
@@ -413,6 +415,7 @@ func (s *Service) Releases(ctx context.Context, opts ListOptions) (ReleasePage, 
 	sql := `
 		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
 			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			COALESCE(r.disc_count, 1),
 			EXISTS (
 				SELECT 1 FROM release_tracks rt
 				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
@@ -452,6 +455,7 @@ func (s *Service) ReleaseDetail(ctx context.Context, id string) (ReleaseDetail, 
 	err := s.pool.QueryRow(ctx, `
 		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
 			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			COALESCE(r.disc_count, 1),
 			EXISTS (
 				SELECT 1 FROM release_tracks rt
 				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
@@ -461,7 +465,7 @@ func (s *Service) ReleaseDetail(ctx context.Context, id string) (ReleaseDetail, 
 		FROM releases r
 		LEFT JOIN artists ar ON ar.id = r.album_artist_id
 		WHERE r.id = $1 AND r.deleted_at IS NULL`, id).
-		Scan(&d.ID, &d.Title, &d.norm, &d.Type, &d.Year, &artistID, &artistName, &d.TrackCount, &d.HasArt)
+		Scan(&d.ID, &d.Title, &d.norm, &d.Type, &d.Year, &artistID, &artistName, &d.TrackCount, &d.DiscCount, &d.HasArt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ReleaseDetail{}, ErrNotFound
 	}
@@ -737,6 +741,7 @@ func (s *Service) searchReleases(ctx context.Context, pattern, key, prefix strin
 	rows, err := s.pool.Query(ctx, `
 		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
 			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			COALESCE(r.disc_count, 1),
 			EXISTS (
 				SELECT 1 FROM release_tracks rt
 				JOIN release_track_files rtf ON rtf.release_track_id = rt.id

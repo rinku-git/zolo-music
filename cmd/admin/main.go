@@ -236,6 +236,7 @@ func runReconcile(ctx context.Context, cfg config.Config) {
 	fmt.Printf("reconciliación completada\n")
 	fmt.Printf("  vectores de búsqueda: %d\n", summary.SearchVectors)
 	fmt.Printf("  tipos de edición:     %d\n", summary.ReleaseTypes)
+	fmt.Printf("  discos de edición:    %d\n", summary.ReleaseDiscs)
 	fmt.Printf("  avisos de revisión:   %d\n", summary.ReviewItems)
 	fmt.Printf("  candidatos:           %d\n", summary.Candidates)
 	fmt.Printf("  duración:             %s\n", summary.Duration)

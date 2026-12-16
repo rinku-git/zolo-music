@@ -165,6 +165,19 @@ func (s *Service) Register(ctx context.Context, track manifest.Track) (Result, e
 		return Result{}, err
 	}
 
+	// Identifica ediciones multi-disco contando los discos distintos usados por
+	// sus posiciones (sin disc_no se asume disco 1).
+	if _, err := tx.Exec(ctx, `
+		UPDATE releases r
+		SET disc_count = (
+			SELECT GREATEST(1, count(DISTINCT COALESCE(rt.disc_no, 1)))
+			FROM release_tracks rt
+			WHERE rt.release_id = r.id
+		)
+		WHERE r.id = $1::uuid`, releaseID); err != nil {
+		return Result{}, fmt.Errorf("actualizar discos de la edición: %w", err)
+	}
+
 	fileID, existing, err := ensureTrackFile(ctx, tx, track)
 	if err != nil {
 		return Result{}, err

@@ -81,6 +81,7 @@ data class ReleaseDto(
     val year: Int? = null,
     @SerialName("album_artist") val albumArtist: ArtistRefDto? = null,
     @SerialName("track_count") val trackCount: Int = 0,
+    @SerialName("disc_count") val discCount: Int = 1,
     @SerialName("has_art") val hasArt: Boolean = false,
     @SerialName("art_url") val artUrl: String? = null,
 )
@@ -99,6 +100,7 @@ data class ReleaseDetailDto(
     val year: Int? = null,
     @SerialName("album_artist") val albumArtist: ArtistRefDto? = null,
     @SerialName("track_count") val trackCount: Int = 0,
+    @SerialName("disc_count") val discCount: Int = 1,
     @SerialName("has_art") val hasArt: Boolean = false,
     @SerialName("art_url") val artUrl: String? = null,
     val tracks: List<ReleaseTrackDto> = emptyList(),
