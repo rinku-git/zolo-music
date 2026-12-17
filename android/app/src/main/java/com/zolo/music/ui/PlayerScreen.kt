@@ -65,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -235,22 +236,30 @@ fun PlayerScreen(
 
 @Composable
 private fun PlayerBackdrop(dominant: Color?) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(
-                if (dominant != null) {
-                    Brush.verticalGradient(
-                        0f to dominant,
-                        0.42f to dominant.copy(alpha = 0.92f),
-                        0.78f to dominant.copy(alpha = 0.55f),
-                        1f to ZoloGraphite,
-                    )
-                } else {
-                    Brush.verticalGradient(listOf(Color(0xFF161616), ZoloGraphite))
-                },
-            ),
-    )
+    Box(Modifier.fillMaxSize().background(ZoloGraphite)) {
+        if (dominant != null) {
+            // Paradas opacas: se mezcla con grafito en vez de bajar el alfa,
+            // así nunca se transparenta la pantalla que queda detrás.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to dominant,
+                            0.38f to lerp(dominant, ZoloGraphite, 0.20f),
+                            0.70f to lerp(dominant, ZoloGraphite, 0.60f),
+                            1f to ZoloGraphite,
+                        ),
+                    ),
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF161616), ZoloGraphite))),
+            )
+        }
+    }
 }
 
 @Composable
