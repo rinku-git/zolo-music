@@ -58,7 +58,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -68,7 +67,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -80,7 +78,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
-import coil3.compose.AsyncImage
 import com.zolo.music.data.DownloadItemUi
 import com.zolo.music.data.DownloadTrack
 import com.zolo.music.data.api.RecordingSummaryDto
@@ -166,7 +163,6 @@ fun PlayerScreen(
 
     Box(Modifier.fillMaxSize()) {
         PlayerBackdrop(
-            artUrl = backdropArt,
             dominant = if (backdropArt != null && dominantColor != null) animatedDominant else null,
         )
 
@@ -238,74 +234,23 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun PlayerBackdrop(artUrl: String?, dominant: Color?) {
-    val backdropRequest = rememberZoloImageRequest(artUrl)
-    Box(Modifier.fillMaxSize().background(ZoloGraphite)) {
-        if (dominant != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to dominant,
-                            0.42f to dominant.copy(alpha = 0.92f),
-                            0.78f to dominant.copy(alpha = 0.55f),
-                            1f to ZoloGraphite,
-                        ),
-                    ),
-            )
-        }
-        if (backdropRequest != null) {
-            AsyncImage(
-                model = backdropRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(if (dominant != null) 0.16f else 0.5f),
-            )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (dominant != null) {
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.38f to Color(0x330A0A0A),
-                                0.72f to Color(0xB30A0A0A),
-                                1f to ZoloGraphite,
-                            )
-                        } else {
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color(0xA60A0A0A),
-                                    Color(0xDB0A0A0A),
-                                    ZoloGraphite,
-                                ),
-                            )
-                        },
-                    ),
-            )
-        }
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(420.dp)
-                .align(Alignment.TopCenter),
-        ) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        ZoloGold.copy(alpha = if (dominant != null) 0.07f else 0.16f),
-                        ZoloGold.copy(alpha = if (dominant != null) 0.02f else 0.04f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.32f),
-                    radius = size.width * 0.9f,
-                ),
-            )
-        }
-    }
+private fun PlayerBackdrop(dominant: Color?) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                if (dominant != null) {
+                    Brush.verticalGradient(
+                        0f to dominant,
+                        0.42f to dominant.copy(alpha = 0.92f),
+                        0.78f to dominant.copy(alpha = 0.55f),
+                        1f to ZoloGraphite,
+                    )
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xFF161616), ZoloGraphite))
+                },
+            ),
+    )
 }
 
 @Composable
@@ -444,19 +389,6 @@ private fun PlayerContent(
         ) {
             Spacer(Modifier.height(2.dp))
             Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(artSize + 32.dp)) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                ZoloGold.copy(alpha = 0.24f),
-                                ZoloGold.copy(alpha = 0.06f),
-                                Color.Transparent,
-                            ),
-                            radius = size.minDimension * 0.5f,
-                        ),
-                        radius = size.minDimension * 0.5f,
-                    )
-                }
                 Crossfade(
                     targetState = state.artUrl,
                     animationSpec = tween(durationMillis = 350),

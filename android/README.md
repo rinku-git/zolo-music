@@ -152,11 +152,10 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   pantalla de origen (que sigue montada detrás con su mini player y barra), así
   al abrir el reproductor sube deslizándose y al minimizarlo baja (~280 ms)
   revelando la pantalla anterior ya colocada, sin saltos ni parpadeo. Fondo con
-  el **color dominante** de la portada como degradado principal animado al
-  cambiar de pista (saturado y oscurecido para mantener contraste), la portada
-  ambiental muy atenuada encima y un resplandor dorado sutil; portada grande
-  cercana a la barra superior con crossfade; título, artista y corazón de
-  favorito. Barra de progreso fina dorada con arrastre manual, tiempo
+  **solo el degradado del color dominante** de la portada (saturado y oscurecido
+  para mantener contraste) cayendo a grafito, animado al cambiar de pista; sin
+  portada de fondo ni resplandor dorado. Portada grande cercana a la barra
+  superior con crossfade; título, artista y corazón de favorito. Barra de progreso fina dorada con arrastre manual, tiempo
   transcurrido y restante (`-mm:ss`). Controles: aleatorio, anterior, play/pausa
   dorado de 72 dp (con spinner al cargar), siguiente y repetir (apagado →
   repetir todo → repetir una). Debajo de los controles, a la derecha, el icono
