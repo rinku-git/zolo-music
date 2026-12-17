@@ -55,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,7 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
 import com.zolo.music.data.DownloadItemUi
 import com.zolo.music.data.DownloadTrack
 import com.zolo.music.data.OfflineUiState
@@ -99,7 +100,14 @@ fun ArtistScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
     val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
-    val playback by playerViewModel.state.collectAsStateWithLifecycle()
+    val playbackState = playerViewModel.state.collectAsStateWithLifecycle()
+    val currentId by remember {
+        derivedStateOf {
+            playbackState.value.queue.getOrNull(playbackState.value.currentIndex)?.mediaId
+        }
+    }
+    val isPlaying by remember { derivedStateOf { playbackState.value.isPlaying } }
+    val shuffleEnabled by remember { derivedStateOf { playbackState.value.shuffleEnabled } }
     val snackbarHost = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val artist = state.artist
@@ -156,7 +164,9 @@ fun ArtistScreen(
                     onToggleFollow = viewModel::toggleFollow,
                     favoriteIds = state.favoriteIds,
                     downloadsState = downloadsState,
-                    playback = playback,
+                    currentId = currentId,
+                    isPlaying = isPlaying,
+                    shuffleEnabled = shuffleEnabled,
                     onSelectType = viewModel::selectType,
                     onPlayAll = viewModel::playAll,
                     onTogglePlayback = playerViewModel::toggle,
@@ -197,7 +207,9 @@ private fun ArtistContent(
     onToggleFollow: () -> Unit,
     favoriteIds: Set<String>,
     downloadsState: OfflineUiState,
-    playback: PlaybackUiState,
+    currentId: String?,
+    isPlaying: Boolean,
+    shuffleEnabled: Boolean,
     onSelectType: (String?) -> Unit,
     onPlayAll: () -> Unit,
     onTogglePlayback: () -> Unit,
@@ -212,7 +224,6 @@ private fun ArtistContent(
     onReleaseClick: (String) -> Unit,
 ) {
     val popularIds = remember(popular) { popular.map { it.recordingId }.toSet() }
-    val currentId = playback.queue.getOrNull(playback.currentIndex)?.mediaId
     val artistActive = currentId != null && currentId in popularIds
     val playable = popular.any { it.hasFile }
 
@@ -229,6 +240,7 @@ private fun ArtistContent(
     val filteredReleases = remember(sortedReleases, selectedType) {
         if (selectedType == null) sortedReleases else sortedReleases.filter { it.type == selectedType }
     }
+    val releaseRows = remember(filteredReleases) { filteredReleases.chunked(2) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -293,8 +305,8 @@ private fun ArtistContent(
         item(key = "actions") {
             ArtistActions(
                 playable = playable,
-                isPlaying = artistActive && playback.isPlaying,
-                shuffleActive = artistActive && playback.shuffleEnabled,
+                isPlaying = artistActive && isPlaying,
+                shuffleActive = artistActive && shuffleEnabled,
                 following = following,
                 onPlayPause = { if (artistActive) onTogglePlayback() else onPlayAll() },
                 onShuffle = { if (artistActive) onToggleShuffle() else onShuffle() },
@@ -358,7 +370,7 @@ private fun ArtistContent(
             item { EmptyState("Este artista no tiene lanzamientos publicados.") }
         } else {
             items(
-                items = filteredReleases.chunked(2),
+                items = releaseRows,
                 key = { row -> row.joinToString("|") { it.id } },
             ) { rowReleases ->
                 Column {
@@ -389,6 +401,8 @@ private fun ArtistContent(
 @Composable
 private fun ArtistAvatar(url: String?, name: String, size: Dp) {
     val shape = CircleShape
+    val request = rememberZoloImageRequest(url)
+    var failed by remember(request) { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .size(size)
@@ -397,41 +411,22 @@ private fun ArtistAvatar(url: String?, name: String, size: Dp) {
             .border(2.dp, ZoloGold.copy(alpha = 0.9f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        val fallback = initialsOf(name)
-        if (url.isNullOrBlank()) {
-            AvatarInitials(text = fallback, size = size)
+        if (request == null || failed) {
+            ZoloWaveMark(
+                modifier = Modifier
+                    .size(width = size * 0.36f, height = size * 0.28f)
+                    .alpha(0.55f),
+            )
         } else {
-            SubcomposeAsyncImage(
-                model = url,
+            AsyncImage(
+                model = request,
                 contentDescription = name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                loading = { AvatarInitials(text = fallback, size = size) },
-                error = { AvatarInitials(text = fallback, size = size) },
+                onError = { failed = true },
             )
         }
     }
-}
-
-@Composable
-private fun AvatarInitials(text: String, size: Dp) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text = text,
-            color = ZoloGold,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value / 3f).sp,
-        )
-    }
-}
-
-private fun initialsOf(name: String): String {
-    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-    if (parts.isEmpty()) return "♪"
-    return parts.take(2)
-        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-        .joinToString("")
-        .ifBlank { "♪" }
 }
 
 @Composable

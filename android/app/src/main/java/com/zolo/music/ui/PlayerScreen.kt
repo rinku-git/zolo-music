@@ -80,7 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
 import com.zolo.music.data.DownloadItemUi
 import com.zolo.music.data.DownloadTrack
 import com.zolo.music.data.api.RecordingSummaryDto
@@ -239,6 +239,7 @@ fun PlayerScreen(
 
 @Composable
 private fun PlayerBackdrop(artUrl: String?, dominant: Color?) {
+    val backdropRequest = rememberZoloImageRequest(artUrl)
     Box(Modifier.fillMaxSize().background(ZoloGraphite)) {
         if (dominant != null) {
             Box(
@@ -254,16 +255,14 @@ private fun PlayerBackdrop(artUrl: String?, dominant: Color?) {
                     ),
             )
         }
-        if (!artUrl.isNullOrBlank()) {
-            SubcomposeAsyncImage(
-                model = artUrl,
+        if (backdropRequest != null) {
+            AsyncImage(
+                model = backdropRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .alpha(if (dominant != null) 0.16f else 0.5f),
-                loading = {},
-                error = {},
             )
             Box(
                 Modifier

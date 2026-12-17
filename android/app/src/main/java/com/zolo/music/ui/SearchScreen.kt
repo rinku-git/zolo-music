@@ -41,8 +41,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
 import com.zolo.music.data.OfflineUiState
 import com.zolo.music.data.api.ArtistDto
 import com.zolo.music.data.api.GenreCardDto
@@ -89,7 +92,12 @@ fun SearchScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
-    val playback by playerViewModel.state.collectAsStateWithLifecycle()
+    val playbackState = playerViewModel.state.collectAsStateWithLifecycle()
+    val currentId by remember {
+        derivedStateOf {
+            playbackState.value.queue.getOrNull(playbackState.value.currentIndex)?.mediaId
+        }
+    }
     val focusManager = LocalFocusManager.current
     val snackbarHost = remember { SnackbarHostState() }
 
@@ -182,7 +190,7 @@ fun SearchScreen(
                 } else {
                     SearchResultsContent(
                         state = state,
-                        playback = playback,
+                        currentId = currentId,
                         downloadsState = downloadsState,
                         onFilterChange = viewModel::onFilterChange,
                         onRetry = viewModel::retry,
@@ -325,6 +333,8 @@ private fun GenreCard(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val request = rememberZoloImageRequest(genre.artUrl)
+    var failed by remember(request) { mutableStateOf(false) }
     Box(
         modifier = modifier
             .aspectRatio(1.55f)
@@ -332,7 +342,7 @@ private fun GenreCard(
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick),
     ) {
-        if (genre.artUrl.isNullOrBlank()) {
+        if (request == null || failed) {
             Box(
                 Modifier
                     .matchParentSize()
@@ -344,13 +354,12 @@ private fun GenreCard(
                     .size(width = 42.dp, height = 32.dp),
             )
         } else {
-            SubcomposeAsyncImage(
-                model = genre.artUrl,
+            AsyncImage(
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
-                loading = {},
-                error = {},
+                onError = { failed = true },
             )
         }
         Box(
@@ -431,7 +440,7 @@ private fun MoodCard(mood: MoodDto, index: Int, onClick: () -> Unit) {
 @Composable
 private fun SearchResultsContent(
     state: SearchUiState,
-    playback: PlaybackUiState,
+    currentId: String?,
     downloadsState: OfflineUiState,
     onFilterChange: (SearchFilter) -> Unit,
     onRetry: () -> Unit,
@@ -444,7 +453,7 @@ private fun SearchResultsContent(
     onEnqueue: (RecordingSummaryDto) -> Unit,
     onAddToPlaylist: (RecordingSummaryDto) -> Unit,
 ) {
-    val currentId = playback.queue.getOrNull(playback.currentIndex)?.mediaId
+    val releaseRows = remember(state.releases) { state.releases.chunked(2) }
     val recordingRow: @Composable (Int, RecordingSummaryDto) -> Unit = { index, recording ->
         val download = downloadsState.itemFor(recording.id)
         RecordingMenuRow(
@@ -543,7 +552,7 @@ private fun SearchResultsContent(
 
                 SearchFilter.RELEASES -> {
                     items(
-                        items = state.releases.chunked(2),
+                        items = releaseRows,
                         key = { row -> row.joinToString("|") { it.id } },
                     ) { rowReleases ->
                         Column {

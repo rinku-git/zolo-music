@@ -34,6 +34,7 @@ object CoverPalette {
                 val request = ImageRequest.Builder(context)
                     .data(artUrl)
                     .size(64)
+                    .diskCacheKey(imageCacheKey(artUrl))
                     .allowHardware(false)
                     .build()
                 val image = (context.imageLoader.execute(request) as? SuccessResult)?.image

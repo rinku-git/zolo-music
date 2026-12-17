@@ -65,7 +65,14 @@ fun CollectionScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
-    val playback by playerViewModel.state.collectAsStateWithLifecycle()
+    val playbackState = playerViewModel.state.collectAsStateWithLifecycle()
+    val currentId by remember {
+        derivedStateOf {
+            playbackState.value.queue.getOrNull(playbackState.value.currentIndex)?.mediaId
+        }
+    }
+    val isPlaying by remember { derivedStateOf { playbackState.value.isPlaying } }
+    val shuffleEnabled by remember { derivedStateOf { playbackState.value.shuffleEnabled } }
     val snackbarHost = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val collection = state.collection
@@ -109,7 +116,9 @@ fun CollectionScreen(
                     collection = collection,
                     favoriteIds = state.favoriteIds,
                     downloadsState = downloadsState,
-                    playback = playback,
+                    currentId = currentId,
+                    isPlaying = isPlaying,
+                    shuffleEnabled = shuffleEnabled,
                     onPlayAll = viewModel::playAll,
                     onTogglePlayback = playerViewModel::toggle,
                     onToggleShuffle = playerViewModel::toggleShuffle,
@@ -142,7 +151,9 @@ private fun CollectionContent(
     collection: ExploreCollectionDto,
     favoriteIds: Set<String>,
     downloadsState: OfflineUiState,
-    playback: PlaybackUiState,
+    currentId: String?,
+    isPlaying: Boolean,
+    shuffleEnabled: Boolean,
     onPlayAll: () -> Unit,
     onTogglePlayback: () -> Unit,
     onToggleShuffle: () -> Unit,
@@ -155,7 +166,6 @@ private fun CollectionContent(
     onAddToPlaylist: (RecordingSummaryDto) -> Unit,
 ) {
     val recordings = collection.recordings
-    val currentId = playback.queue.getOrNull(playback.currentIndex)?.mediaId
     val ids = remember(recordings) { recordings.map { it.id }.toSet() }
     val active = currentId != null && currentId in ids
     val playable = recordings.any { it.hasFile }
@@ -195,8 +205,8 @@ private fun CollectionContent(
         item(key = "collection_actions") {
             CollectionActions(
                 playable = playable,
-                isPlaying = active && playback.isPlaying,
-                shuffleActive = active && playback.shuffleEnabled,
+                isPlaying = active && isPlaying,
+                shuffleActive = active && shuffleEnabled,
                 onPlayPause = { if (active) onTogglePlayback() else onPlayAll() },
                 onShuffle = { if (active) onToggleShuffle() else onShuffle() },
             )

@@ -59,7 +59,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
 import com.zolo.music.data.api.ArtistDto
 import com.zolo.music.data.api.PlaylistDto
 import com.zolo.music.data.api.ReleaseDto
@@ -89,7 +89,7 @@ fun LibraryScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshAll()
+                viewModel.refreshActive()
                 downloadsViewModel.refresh()
             }
         }
@@ -104,6 +104,9 @@ fun LibraryScreen(
             viewModel.consumeCreatedPlaylist()
         }
     }
+
+    val playlistRows = remember(state.playlists) { state.playlists.chunked(2) }
+    val releaseRows = remember(state.releases) { state.releases.chunked(2) }
 
     Column(
         modifier = Modifier
@@ -197,7 +200,7 @@ fun LibraryScreen(
 
                         else -> {
                             items(
-                                items = state.playlists.chunked(2),
+                                items = playlistRows,
                                 key = { row -> row.joinToString("|") { it.id } },
                             ) { rowPlaylists ->
                                 Column {
@@ -256,7 +259,7 @@ fun LibraryScreen(
                         }
 
                         else -> items(
-                            items = state.releases.chunked(2),
+                            items = releaseRows,
                             key = { row -> row.joinToString("|") { it.id } },
                         ) { rowReleases ->
                             Column {
@@ -474,6 +477,8 @@ private fun GridSkeletonRow() {
 
 @Composable
 private fun PlaylistCard(playlist: PlaylistDto, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val request = rememberZoloImageRequest(playlist.artUrl)
+    var failed by remember(request) { mutableStateOf(false) }
     Column(modifier = modifier.clickable(onClick = onClick)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardSize = maxWidth
@@ -485,7 +490,7 @@ private fun PlaylistCard(playlist: PlaylistDto, modifier: Modifier = Modifier, o
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                if (playlist.artUrl.isNullOrBlank()) {
+                if (request == null || failed) {
                     Box(
                         Modifier
                             .matchParentSize()
@@ -497,13 +502,12 @@ private fun PlaylistCard(playlist: PlaylistDto, modifier: Modifier = Modifier, o
                     )
                     ZoloWaveMark(Modifier.size(width = 44.dp, height = 34.dp))
                 } else {
-                    SubcomposeAsyncImage(
-                        model = playlist.artUrl,
+                    AsyncImage(
+                        model = request,
                         contentDescription = playlist.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
-                        loading = {},
-                        error = {},
+                        onError = { failed = true },
                     )
                 }
             }

@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,21 +54,39 @@ import com.zolo.music.ui.theme.ZoloGold
 import com.zolo.music.ui.theme.ZoloGraphite
 import com.zolo.music.ui.viewmodel.PlayerViewModel
 
+private data class QueueSnapshot(
+    val queue: List<QueueItemUi>,
+    val currentIndex: Int,
+    val shuffleEnabled: Boolean,
+    val repeatMode: Int,
+)
+
 @Composable
 fun QueueScreen(
     onBack: () -> Unit,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val playbackState = viewModel.state.collectAsStateWithLifecycle()
+    val snapshot by remember {
+        derivedStateOf {
+            val p = playbackState.value
+            QueueSnapshot(
+                queue = p.queue,
+                currentIndex = p.currentIndex,
+                shuffleEnabled = p.shuffleEnabled,
+                repeatMode = p.repeatMode,
+            )
+        }
+    }
     var confirmClear by remember { mutableStateOf(false) }
 
-    val subtitle = if (state.queue.isEmpty()) {
+    val subtitle = if (snapshot.queue.isEmpty()) {
         null
     } else {
         listOfNotNull(
-            "${state.queue.size} pistas",
-            "Aleatorio".takeIf { state.shuffleEnabled },
-            when (state.repeatMode) {
+            "${snapshot.queue.size} pistas",
+            "Aleatorio".takeIf { snapshot.shuffleEnabled },
+            when (snapshot.repeatMode) {
                 Player.REPEAT_MODE_ALL -> "Repetir todo"
                 Player.REPEAT_MODE_ONE -> "Repetir una"
                 else -> null
@@ -86,7 +105,7 @@ fun QueueScreen(
             subtitle = subtitle,
             onBack = onBack,
             actions = {
-                if (state.queue.isNotEmpty()) {
+                if (snapshot.queue.isNotEmpty()) {
                     TextButton(onClick = { confirmClear = true }) {
                         Text("Vaciar", color = MaterialTheme.colorScheme.error)
                     }
@@ -94,7 +113,7 @@ fun QueueScreen(
             },
         )
 
-        if (state.queue.isEmpty()) {
+        if (snapshot.queue.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -123,13 +142,13 @@ fun QueueScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 itemsIndexed(
-                    items = state.queue,
+                    items = snapshot.queue,
                     key = { _, item -> "${item.mediaId}-${item.windowIndex}" },
                 ) { index, item ->
                     QueueRow(
                         item = item,
-                        current = index == state.currentIndex,
-                        played = index < state.currentIndex,
+                        current = index == snapshot.currentIndex,
+                        played = index < snapshot.currentIndex,
                         onClick = { viewModel.playQueueItem(item.windowIndex) },
                         onRemove = { viewModel.removeQueueItem(item.windowIndex) },
                     )
@@ -144,7 +163,7 @@ fun QueueScreen(
             title = { Text("Vaciar la cola") },
             text = {
                 Text(
-                    "Se quitarán ${state.queue.size} pistas de la cola y se detendrá la reproducción.",
+                    "Se quitarán ${snapshot.queue.size} pistas de la cola y se detendrá la reproducción.",
                 )
             },
             confirmButton = {

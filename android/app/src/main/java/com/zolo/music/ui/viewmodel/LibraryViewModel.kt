@@ -57,19 +57,27 @@ class LibraryViewModel @Inject constructor(
     val state = _state.asStateFlow()
 
     init {
-        refreshAll()
+        loadFavorites()
+        loadPlaylists()
     }
 
     fun selectFilter(filter: LibraryFilter) {
         _state.update { it.copy(filter = filter) }
+        when (filter) {
+            LibraryFilter.PLAYLISTS -> loadPlaylists(force = true)
+            LibraryFilter.ALBUMS -> loadReleases(force = true)
+            LibraryFilter.ARTISTS -> loadArtists(force = true)
+        }
     }
 
-    /** Relee todas las secciones; se llama al entrar o volver a la pestaña Biblioteca. */
-    fun refreshAll() {
+    /** Relee solo la sección activa (y el contador de favoritos) al entrar o volver. */
+    fun refreshActive() {
         loadFavorites(force = true)
-        loadPlaylists(force = true)
-        loadReleases(force = true)
-        loadArtists(force = true)
+        when (_state.value.filter) {
+            LibraryFilter.PLAYLISTS -> loadPlaylists(force = true)
+            LibraryFilter.ALBUMS -> loadReleases(force = true)
+            LibraryFilter.ARTISTS -> loadArtists(force = true)
+        }
     }
 
     fun loadFavorites(force: Boolean = false) {

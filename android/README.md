@@ -89,6 +89,17 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   El avatar abre el menú con **Cerrar sesión**; la campana avisa que todavía no
   hay notificaciones.
 - **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
+- **Bottom nav**: al tocar una pestaña se abre siempre su pantalla raíz (se
+  descarta el detalle abierto y no se restaura una pantalla profunda); pulsar la
+  pestaña activa estando en un detalle también vuelve a su raíz.
+- **Imágenes y rendimiento**: todas las imágenes usan `AsyncImage` con una
+  **clave de disco estable** (la ruta sin la query firmada), de modo que una
+  portada se descarga una vez y se reutiliza entre pantallas y firmas nuevas. El
+  `ImageLoader` de `ZoloApplication` tiene caché de memoria (30 %) y disco
+  (256 MB). Los placeholders son bloques uniformes sin iniciales: skeleton liso
+  al cargar y onda Zolo tenue si no hay imagen. Las pantallas derivan solo los
+  campos de reproducción que necesitan (`derivedStateOf`) para que el tick de
+  posición de 500 ms no recomponga listas, y las cuadrículas se memorizan.
 - **Biblioteca** (`LibraryScreen`): título “Tu biblioteca” con botón `+` para crear
   una lista; dos tarjetas fijas arriba (**Canciones que te gustan** y
   **Descargas**) y chips `Listas · Álbumes · Artistas`. Listas en cuadrícula de 2

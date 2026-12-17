@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -65,7 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
 import com.zolo.music.data.DownloadItemUi
 import com.zolo.music.data.api.ArtistDto
 import com.zolo.music.data.api.RecordingSummaryDto
@@ -123,6 +124,39 @@ fun ZoloTopBar(
     )
 }
 
+/** Skeleton uniforme para imágenes: bloque liso, sin letras ni iconos. */
+@Composable
+fun ZoloImageSkeleton(
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp),
+) {
+    Box(modifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant))
+}
+
+/** Respaldo neutro cuando una imagen no existe o falla: mismo bloque con la onda Zolo. */
+@Composable
+fun ZoloImageFallback(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp),
+) {
+    val width = (size.value * 0.42f).coerceIn(14f, 46f).dp
+    val height = (size.value * 0.32f).coerceIn(10f, 34f).dp
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        ZoloWaveMark(
+            modifier = Modifier
+                .size(width = width, height = height)
+                .alpha(0.5f),
+        )
+    }
+}
+
 @Composable
 fun CoverArt(
     url: String?,
@@ -132,6 +166,12 @@ fun CoverArt(
     corner: Dp = 8.dp,
 ) {
     val shape = RoundedCornerShape(corner)
+    val request = rememberZoloImageRequest(url)
+    var failed by remember(request) { mutableStateOf(false) }
+    if (request == null || failed) {
+        ZoloImageFallback(size = size, modifier = modifier, shape = shape)
+        return
+    }
     Box(
         modifier = modifier
             .size(size)
@@ -139,40 +179,14 @@ fun CoverArt(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (url.isNullOrBlank()) {
-            CoverPlaceholder(name = name, size = size)
-        } else {
-            SubcomposeAsyncImage(
-                model = url,
-                contentDescription = name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = { CoverPlaceholder(name = name, size = size) },
-                error = { CoverPlaceholder(name = name, size = size) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun CoverPlaceholder(name: String, size: Dp) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text = initials(name),
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value / 3.2f).sp,
+        AsyncImage(
+            model = request,
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            onError = { failed = true },
         )
     }
-}
-
-private fun initials(name: String): String {
-    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-    if (parts.isEmpty()) return "♪"
-    return parts.take(2)
-        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-        .joinToString("")
-        .ifBlank { "♪" }
 }
 
 @Composable
@@ -421,6 +435,12 @@ fun ArtistCircleAvatar(
     modifier: Modifier = Modifier,
 ) {
     val shape = CircleShape
+    val request = rememberZoloImageRequest(url)
+    var failed by remember(request) { mutableStateOf(false) }
+    if (request == null || failed) {
+        ZoloImageFallback(size = size, modifier = modifier, shape = shape)
+        return
+    }
     Box(
         modifier = modifier
             .size(size)
@@ -428,30 +448,12 @@ fun ArtistCircleAvatar(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        val fallback = initials(name)
-        if (url.isNullOrBlank()) {
-            CircleInitials(text = fallback, size = size)
-        } else {
-            SubcomposeAsyncImage(
-                model = url,
-                contentDescription = name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = { CircleInitials(text = fallback, size = size) },
-                error = { CircleInitials(text = fallback, size = size) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun CircleInitials(text: String, size: Dp) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text = text,
-            color = ZoloGold,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value / 2.8f).sp,
+        AsyncImage(
+            model = request,
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            onError = { failed = true },
         )
     }
 }

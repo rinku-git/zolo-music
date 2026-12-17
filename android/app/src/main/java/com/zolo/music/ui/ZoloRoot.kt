@@ -105,7 +105,6 @@ private fun MainNavigation(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
-    val playback by playerViewModel.state.collectAsStateWithLifecycle()
 
     // La pestaña resaltada es la de origen mientras se navega dentro de un detalle.
     var activeTab by rememberSaveable { mutableStateOf("home") }
@@ -181,22 +180,23 @@ private fun MainNavigation(
                 }
             }
 
-            if (playback.title != null) {
-                MiniPlayer(
-                    state = playback,
-                    onOpen = { playerOpen = true },
-                    onToggle = playerViewModel::toggle,
-                    onNext = playerViewModel::next,
-                )
-            }
+            MiniPlayerHost(
+                playerViewModel = playerViewModel,
+                onOpen = { playerOpen = true },
+            )
 
             ZoloBottomBar(
                 currentRoute = activeTab,
                 onNavigate = { target ->
+                    // Cada pestaña se abre siempre en su raíz: se descarta el
+                    // detalle abierto y no se restaura una pantalla profunda.
                     navController.navigate(target) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            inclusive = false
+                            saveState = false
+                        }
                         launchSingleTop = true
-                        restoreState = true
+                        restoreState = false
                     }
                 },
             )
@@ -233,6 +233,19 @@ private fun MainNavigation(
     }
 }
 
+@Composable
+private fun MiniPlayerHost(playerViewModel: PlayerViewModel, onOpen: () -> Unit) {
+    val playback by playerViewModel.state.collectAsStateWithLifecycle()
+    if (playback.title != null) {
+        MiniPlayer(
+            state = playback,
+            onOpen = onOpen,
+            onToggle = playerViewModel::toggle,
+            onNext = playerViewModel::next,
+        )
+    }
+}
+
 private data class BottomTab(
     val route: String,
     val label: String,
@@ -255,7 +268,7 @@ private fun ZoloBottomBar(currentRoute: String, onNavigate: (String) -> Unit) {
             val selected = currentRoute == tab.route
             NavigationBarItem(
                 selected = selected,
-                onClick = { if (!selected) onNavigate(tab.route) },
+                onClick = { onNavigate(tab.route) },
                 icon = { Icon(tab.icon, contentDescription = tab.label) },
                 label = { Text(tab.label, fontSize = 11.sp) },
                 colors = NavigationBarItemDefaults.colors(

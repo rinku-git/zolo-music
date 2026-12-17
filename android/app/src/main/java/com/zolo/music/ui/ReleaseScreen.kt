@@ -97,7 +97,14 @@ fun ReleaseScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
     val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
-    val playback by playerViewModel.state.collectAsStateWithLifecycle()
+    val playbackState = playerViewModel.state.collectAsStateWithLifecycle()
+    val currentId by remember {
+        derivedStateOf {
+            playbackState.value.queue.getOrNull(playbackState.value.currentIndex)?.mediaId
+        }
+    }
+    val isPlaying by remember { derivedStateOf { playbackState.value.isPlaying } }
+    val shuffleEnabled by remember { derivedStateOf { playbackState.value.shuffleEnabled } }
     val snackbarHost = remember { SnackbarHostState() }
     val release = state.release
     var confirmRemoveDownloads by remember { mutableStateOf(false) }
@@ -171,7 +178,9 @@ fun ReleaseScreen(
                     release = release,
                     favorited = state.favorited,
                     favoriteIds = state.favoriteIds,
-                    playback = playback,
+                    currentId = currentId,
+                    isPlaying = isPlaying,
+                    shuffleEnabled = shuffleEnabled,
                     downloadState = downloadsState,
                     onPlayAll = viewModel::playAll,
                     onTogglePlayback = playerViewModel::toggle,
@@ -238,7 +247,9 @@ private fun ReleaseContent(
     release: ReleaseDetailDto,
     favorited: Boolean,
     favoriteIds: Set<String>,
-    playback: PlaybackUiState,
+    currentId: String?,
+    isPlaying: Boolean,
+    shuffleEnabled: Boolean,
     downloadState: OfflineUiState,
     onPlayAll: () -> Unit,
     onTogglePlayback: () -> Unit,
@@ -257,7 +268,6 @@ private fun ReleaseContent(
     val completed = playable.filter { downloadState.itemFor(it.recordingId)?.isCompleted == true }
     val active = playable.count { downloadState.itemFor(it.recordingId)?.isActive == true }
     val allDownloaded = playable.isNotEmpty() && completed.size == playable.size
-    val currentId = playback.queue.getOrNull(playback.currentIndex)?.mediaId
     val artist = release.albumArtist
     val albumActive = currentId != null && playable.any { it.recordingId == currentId }
     // Multi-disco si el servidor lo detectó o si las pistas traen más de un disco.
@@ -352,9 +362,9 @@ private fun ReleaseContent(
                     allDownloaded = allDownloaded,
                     downloading = active > 0,
                     onPlayPause = { if (albumActive) onTogglePlayback() else onPlayAll() },
-                    isPlaying = albumActive && playback.isPlaying,
+                    isPlaying = albumActive && isPlaying,
                     onShuffle = { if (albumActive) onToggleShuffle() else onShuffle() },
-                    shuffleActive = albumActive && playback.shuffleEnabled,
+                    shuffleActive = albumActive && shuffleEnabled,
                     onToggleLibrary = onToggleLibrary,
                     onToggleDownload = onToggleDownload,
                 )

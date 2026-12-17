@@ -59,7 +59,14 @@ fun FavoritesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.state.collectAsStateWithLifecycle()
     val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
-    val playback by playerViewModel.state.collectAsStateWithLifecycle()
+    val playbackState = playerViewModel.state.collectAsStateWithLifecycle()
+    val currentId by remember {
+        derivedStateOf {
+            playbackState.value.queue.getOrNull(playbackState.value.currentIndex)?.mediaId
+        }
+    }
+    val isPlaying by remember { derivedStateOf { playbackState.value.isPlaying } }
+    val shuffleEnabled by remember { derivedStateOf { playbackState.value.shuffleEnabled } }
     val listState = rememberLazyListState()
 
     val titleHidden by remember {
@@ -94,7 +101,9 @@ fun FavoritesScreen(
                     listState = listState,
                     favorites = state.favorites,
                     downloadsState = downloadsState,
-                    playback = playback,
+                    currentId = currentId,
+                    isPlaying = isPlaying,
+                    shuffleEnabled = shuffleEnabled,
                     onPlay = viewModel::playFavorite,
                     onPlayAll = viewModel::playFavoritesAll,
                     onShuffle = viewModel::shuffleFavorites,
@@ -126,7 +135,9 @@ private fun FavoritesContent(
     listState: androidx.compose.foundation.lazy.LazyListState,
     favorites: List<RecordingSummaryDto>,
     downloadsState: OfflineUiState,
-    playback: PlaybackUiState,
+    currentId: String?,
+    isPlaying: Boolean,
+    shuffleEnabled: Boolean,
     onPlay: (Int) -> Unit,
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
@@ -138,7 +149,6 @@ private fun FavoritesContent(
     onEnqueue: (RecordingSummaryDto) -> Unit,
     onAddToPlaylist: (RecordingSummaryDto) -> Unit,
 ) {
-    val currentId = playback.queue.getOrNull(playback.currentIndex)?.mediaId
     val ids = remember(favorites) { favorites.map { it.id }.toSet() }
     val active = currentId != null && currentId in ids
     val playable = favorites.any { it.hasFile }
@@ -175,8 +185,8 @@ private fun FavoritesContent(
                 )
                 FavoritesActions(
                     playable = playable,
-                    isPlaying = active && playback.isPlaying,
-                    shuffleActive = active && playback.shuffleEnabled,
+                    isPlaying = active && isPlaying,
+                    shuffleActive = active && shuffleEnabled,
                     onPlayPause = { if (active) onTogglePlayback() else onPlayAll() },
                     onShuffle = { if (active) onToggleShuffle() else onShuffle() },
                 )
