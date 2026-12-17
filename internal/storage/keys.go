@@ -54,6 +54,11 @@ const (
 	ArtistArtFull  = 1080
 )
 
+// AvatarKey devuelve la clave inmutable de la foto de perfil de un usuario.
+func AvatarKey(userID, sha string) string {
+	return "avatars/" + sanitizeSegment(userID) + "/" + strings.ToLower(sha) + ".jpg"
+}
+
 func sanitizeSegment(s string) string {
 	s = strings.TrimSpace(s)
 	var b strings.Builder

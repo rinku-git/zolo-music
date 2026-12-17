@@ -28,6 +28,13 @@ pistas se reproducen.
 - **Cesión a terceros**: no se envía el historial a servicios externos; los
   cálculos de populares y similares se hacen en nuestros servidores.
 
+## Foto de perfil
+
+La foto de perfil es opcional. Si subes una desde Ajustes, se guarda en nuestro
+almacenamiento para mostrarla en la app (también en el avatar de Inicio) y puedes
+quitarla en cualquier momento desde Ajustes. Al borrar tu cuenta se elimina
+también la foto.
+
 ## Contacto
 
 [Responsable del tratamiento, correo de privacidad y dirección postal]

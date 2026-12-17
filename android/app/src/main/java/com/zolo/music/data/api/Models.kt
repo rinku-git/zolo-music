@@ -37,6 +37,12 @@ data class UserDto(
     val disabled: Boolean = false,
     @SerialName("totp_enabled") val totpEnabled: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+)
+
+@Serializable
+data class MeResponseDto(
+    val user: UserDto,
 )
 
 @Serializable

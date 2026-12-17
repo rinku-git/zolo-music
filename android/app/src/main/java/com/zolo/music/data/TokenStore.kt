@@ -57,6 +57,7 @@ class TokenStore @Inject constructor(@ApplicationContext context: Context) {
                 username = username,
                 role = prefs[Keys.role] ?: "listener",
                 totpEnabled = prefs[Keys.totpEnabled] ?: false,
+                avatarUrl = prefs[Keys.avatarUrl],
             ),
         )
     }
@@ -83,6 +84,21 @@ class TokenStore @Inject constructor(@ApplicationContext context: Context) {
             prefs[Keys.username] = stored.user.username
             prefs[Keys.role] = stored.user.role
             prefs[Keys.totpEnabled] = stored.user.totpEnabled
+            val avatar = stored.user.avatarUrl
+            if (avatar.isNullOrBlank()) prefs.remove(Keys.avatarUrl) else prefs[Keys.avatarUrl] = avatar
+        }
+    }
+
+    /** Actualiza los datos del usuario (por ejemplo tras cambiar la foto) sin tocar los tokens. */
+    suspend fun updateUser(user: SessionUser) {
+        val current = _session.value ?: return
+        _session.value = current.copy(user = user)
+        dataStore.edit { prefs ->
+            prefs[Keys.username] = user.username
+            prefs[Keys.role] = user.role
+            prefs[Keys.totpEnabled] = user.totpEnabled
+            val avatar = user.avatarUrl
+            if (avatar.isNullOrBlank()) prefs.remove(Keys.avatarUrl) else prefs[Keys.avatarUrl] = avatar
         }
     }
 
@@ -103,5 +119,6 @@ class TokenStore @Inject constructor(@ApplicationContext context: Context) {
         val username = stringPreferencesKey("username")
         val role = stringPreferencesKey("role")
         val totpEnabled = booleanPreferencesKey("totp_enabled")
+        val avatarUrl = stringPreferencesKey("avatar_url")
     }
 }

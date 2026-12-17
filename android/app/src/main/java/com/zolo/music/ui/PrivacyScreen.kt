@@ -91,6 +91,12 @@ fun PrivacyScreen(onBack: () -> Unit) {
                 body = "No se envía el historial a servicios externos; los cálculos de populares " +
                     "y similares se hacen en nuestros servidores.",
             )
+            PrivacyBullet(
+                title = "Foto de perfil",
+                body = "Es opcional. Si subes una desde Ajustes, se guarda en nuestro " +
+                    "almacenamiento para mostrarla en la app y puedes quitarla en cualquier " +
+                    "momento. Al borrar tu cuenta se elimina también la foto.",
+            )
 
             Spacer(Modifier.height(22.dp))
             Text(

@@ -86,8 +86,9 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   recientemente (`sort=newest`). Si el servidor no responde, usa el respaldo
   local de DataStore. Tocar una edición abre su detalle; tocar una reciente
   reproduce el historial desde esa pista.
-  El avatar abre el menú con **Cerrar sesión**; la campana avisa que todavía no
-  hay notificaciones.
+  El avatar muestra la foto de perfil si existe (o las iniciales sobre el
+  degradado Zolo) y abre el menú con **Cerrar sesión**; la campana avisa que
+  todavía no hay notificaciones.
 - **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
 - **Bottom nav**: al tocar una pestaña se abre siempre su pantalla raíz (se
   descarta el detalle abierto y no se restaura una pantalla profunda); pulsar la
@@ -204,8 +205,13 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   con la onda de Zolo. Vive en el `MediaSessionService` mientras el proceso siga
   vivo.
 - **Ajustes** (`SettingsScreen`): tarjetas por sección con la identidad Zolo.
-  **Cuenta** muestra usuario, rol y estado de TOTP, y “Cerrar sesión” con
-  confirmación. **Reproducción** permite activar “Descargar solo por Wi-Fi”
+  **Cuenta** muestra usuario, rol, estado de TOTP y la foto de perfil (o
+  iniciales); **Cambiar foto** abre el Photo Picker de Android (solo galería, sin
+  permisos) y sube la imagen a `PUT /v1/me/avatar` con indicador de progreso, y
+  **Quitar foto** la elimina con confirmación (`DELETE /v1/me/avatar`). La foto
+  se muestra también en el avatar de Inicio y se actualiza al instante; al
+  arrancar se refresca el perfil con `GET /v1/me` para renovar la URL firmada.
+  **Cerrar sesión** pide confirmación. **Reproducción** permite activar “Descargar solo por Wi-Fi”
   (preferencia en DataStore `zolo_settings`; con datos móviles se avisa y no se
   encola la descarga), indica la calidad “Original (MP3)” y muestra las escuchas
   pendientes de envío con botón “Reintentar” (`HistoryRepository.flush`).
@@ -299,6 +305,9 @@ POST /v1/auth/login
 POST /v1/auth/refresh
 POST /v1/auth/logout
 GET  /v1/ping
+GET  /v1/me
+PUT  /v1/me/avatar
+DELETE /v1/me/avatar
 GET  /v1/me/sessions
 DELETE /v1/me/sessions/{id}
 POST /v1/me/sessions/revoke-others

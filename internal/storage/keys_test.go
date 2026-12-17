@@ -35,4 +35,10 @@ func TestArtKeys(t *testing.T) {
 	if got := ArtistArtKey("../../x", sha, 999); got != "art/artists/x/"+sha+"-320.jpg" {
 		t.Fatalf("ArtistArtKey tamaño no saneado = %q", got)
 	}
+	if got := AvatarKey("user-1", "ABCDEF"); got != "avatars/user-1/abcdef.jpg" {
+		t.Fatalf("AvatarKey = %q", got)
+	}
+	if got := AvatarKey("../../x", sha); got != "avatars/x/"+sha+".jpg" {
+		t.Fatalf("AvatarKey ruta no saneada = %q", got)
+	}
 }

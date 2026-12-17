@@ -1,12 +1,15 @@
 package com.zolo.music.data.api
 
+import okhttp3.MultipartBody
 import retrofit2.Call
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -20,6 +23,16 @@ interface ZoloApi {
 
     @POST("v1/auth/logout")
     suspend fun logout()
+
+    @GET("v1/me")
+    suspend fun me(): MeResponseDto
+
+    @PUT("v1/me/avatar")
+    @Multipart
+    suspend fun uploadAvatar(@Part avatar: MultipartBody.Part): MeResponseDto
+
+    @DELETE("v1/me/avatar")
+    suspend fun deleteAvatar(): MeResponseDto
 
     @GET("v1/ping")
     suspend fun ping(): PingDto

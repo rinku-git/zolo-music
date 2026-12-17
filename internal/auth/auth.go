@@ -49,6 +49,7 @@ type User struct {
 	Role         Role
 	TOTPSecret   string
 	Disabled     bool
+	AvatarSHA    string
 	CreatedAt    time.Time
 }
 
@@ -60,6 +61,8 @@ type PublicUser struct {
 	Disabled    bool      `json:"disabled"`
 	TOTPEnabled bool      `json:"totp_enabled"`
 	CreatedAt   time.Time `json:"created_at"`
+	// AvatarSHA es interno: la API lo usa para firmar avatar_url.
+	AvatarSHA string `json:"-"`
 }
 
 // Public devuelve la vista sin secretos.
@@ -71,6 +74,7 @@ func (u User) Public() PublicUser {
 		Disabled:    u.Disabled,
 		TOTPEnabled: u.TOTPSecret != "",
 		CreatedAt:   u.CreatedAt,
+		AvatarSHA:   u.AvatarSHA,
 	}
 }
 
@@ -94,6 +98,7 @@ type UpdateUser struct {
 	Disabled     *bool
 	PasswordHash *string
 	TOTPSecret   *string
+	AvatarSHA    *string
 }
 
 // Store es la persistencia que necesita auth. La implementa internal/db.
@@ -431,6 +436,16 @@ func (s *Service) ResetTOTP(ctx context.Context, id string) (*TOTPReset, error) 
 		return nil, err
 	}
 	return &TOTPReset{User: updated.Public(), Secret: secret, URL: url}, nil
+}
+
+// SetAvatar guarda o limpia la foto de perfil del usuario y devuelve su vista
+// pública actualizada. Con sha vacío se elimina la foto.
+func (s *Service) SetAvatar(ctx context.Context, userID, sha string) (PublicUser, error) {
+	user, err := s.store.UpdateUser(ctx, UpdateUser{ID: userID, AvatarSHA: &sha})
+	if err != nil {
+		return PublicUser{}, err
+	}
+	return user.Public(), nil
 }
 
 // ListUsers devuelve todos los usuarios sin secretos.

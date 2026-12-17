@@ -22,12 +22,12 @@ type AuthStore struct {
 // NewAuthStore construye el repositorio.
 func NewAuthStore(pool *pgxpool.Pool) *AuthStore { return &AuthStore{Pool: pool} }
 
-const userColumns = `id::text, username, password_hash, role, coalesce(totp_secret, ''), disabled, created_at`
+const userColumns = `id::text, username, password_hash, role, coalesce(totp_secret, ''), disabled, coalesce(avatar_sha256, ''), created_at`
 
 func scanUser(row pgx.Row) (auth.User, error) {
 	var u auth.User
 	var role string
-	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &role, &u.TOTPSecret, &u.Disabled, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &role, &u.TOTPSecret, &u.Disabled, &u.AvatarSHA, &u.CreatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return auth.User{}, auth.ErrNotFound
 		}
@@ -102,6 +102,10 @@ func (s *AuthStore) UpdateUser(ctx context.Context, update auth.UpdateUser) (aut
 	}
 	if update.TOTPSecret != nil {
 		add("totp_secret = NULLIF($%d, '')", *update.TOTPSecret)
+	}
+	if update.AvatarSHA != nil {
+		add("avatar_sha256 = NULLIF($%d, '')", *update.AvatarSHA)
+		sets = append(sets, "avatar_updated_at = now()")
 	}
 	if len(sets) == 0 {
 		return s.GetUserByID(ctx, update.ID)

@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.zolo.music.data.RecentTrack
 import com.zolo.music.data.SessionUser
 import com.zolo.music.data.api.ArtistRefDto
@@ -176,7 +178,11 @@ private fun HomeHeader(user: SessionUser, onLogout: () -> Unit) {
             }
         }
         Box {
-            HeaderAvatar(name = user.username, onClick = { profileOpen = true })
+            HeaderAvatar(
+                name = user.username,
+                avatarUrl = user.avatarUrl,
+                onClick = { profileOpen = true },
+            )
             DropdownMenu(
                 expanded = profileOpen,
                 onDismissRequest = { profileOpen = false },
@@ -215,7 +221,7 @@ private fun HomeHeader(user: SessionUser, onLogout: () -> Unit) {
 }
 
 @Composable
-private fun HeaderAvatar(name: String, onClick: () -> Unit) {
+private fun HeaderAvatar(name: String, avatarUrl: String?, onClick: () -> Unit) {
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
         .ifBlank { "Z" }
     Box(
@@ -238,6 +244,15 @@ private fun HeaderAvatar(name: String, onClick: () -> Unit) {
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp,
         )
+        val avatarRequest = rememberZoloImageRequest(avatarUrl)
+        if (avatarRequest != null) {
+            AsyncImage(
+                model = avatarRequest,
+                contentDescription = "Foto de perfil",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize().clip(CircleShape),
+            )
+        }
     }
 }
 

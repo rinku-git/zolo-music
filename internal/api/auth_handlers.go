@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -24,12 +25,12 @@ type refreshRequest struct {
 }
 
 type tokenResponse struct {
-	AccessToken      string          `json:"access_token"`
-	RefreshToken     string          `json:"refresh_token"`
-	TokenType        string          `json:"token_type"`
-	ExpiresAt        time.Time       `json:"expires_at"`
-	RefreshExpiresAt time.Time       `json:"refresh_expires_at"`
-	User             auth.PublicUser `json:"user"`
+	AccessToken      string       `json:"access_token"`
+	RefreshToken     string       `json:"refresh_token"`
+	TokenType        string       `json:"token_type"`
+	ExpiresAt        time.Time    `json:"expires_at"`
+	RefreshExpiresAt time.Time    `json:"refresh_expires_at"`
+	User             userResponse `json:"user"`
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +67,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		s.writeAuthError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, tokenResponseFrom(result))
+	writeJSON(w, http.StatusOK, s.tokenResponseFrom(r.Context(), result))
 }
 
 func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +93,7 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		s.writeAuthError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, tokenResponseFrom(result))
+	writeJSON(w, http.StatusOK, s.tokenResponseFrom(r.Context(), result))
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
@@ -116,20 +117,20 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":       ac.User,
+		"user":       s.withAvatarURL(r.Context(), ac.User),
 		"session_id": ac.Claims.SessionID,
 		"expires_at": ac.Claims.ExpiresAt.Time,
 	})
 }
 
-func tokenResponseFrom(result *auth.LoginResult) tokenResponse {
+func (s *server) tokenResponseFrom(ctx context.Context, result *auth.LoginResult) tokenResponse {
 	return tokenResponse{
 		AccessToken:      result.AccessToken,
 		RefreshToken:     result.RefreshToken,
 		TokenType:        "Bearer",
 		ExpiresAt:        result.AccessExpiresAt,
 		RefreshExpiresAt: result.RefreshExpiresAt,
-		User:             result.User,
+		User:             s.withAvatarURL(ctx, result.User),
 	}
 }
 

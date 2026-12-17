@@ -3,14 +3,16 @@ package com.zolo.music.data
 import android.os.Build
 import com.zolo.music.data.api.LoginRequest
 import com.zolo.music.data.api.RefreshRequest
+import com.zolo.music.data.api.UserDto
 import com.zolo.music.data.api.ZoloApi
-import com.zolo.music.data.api.PingDto
-import com.zolo.music.data.api.UserSessionDto
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 @Singleton
 class AuthRepository @Inject constructor(
@@ -38,6 +40,7 @@ class AuthRepository @Inject constructor(
         }
         if (!stored.accessExpired()) {
             sessionState.set(SessionState.LoggedIn(stored.user))
+            refreshProfileQuietly()
             return
         }
 
@@ -106,6 +109,36 @@ class AuthRepository @Inject constructor(
         apiCall(json) { api.revokeOtherSessions() }.revoked
 
     suspend fun ping() = apiCall(json) { api.ping() }
+
+    /** Sube una foto de perfil (el servidor la recorta y genera la variante de 320 px). */
+    suspend fun uploadAvatar(bytes: ByteArray, contentType: String?) {
+        val mediaType = (contentType ?: "image/jpeg").toMediaTypeOrNull()
+        val part = MultipartBody.Part.createFormData(
+            "avatar",
+            "avatar.jpg",
+            bytes.toRequestBody(mediaType),
+        )
+        val response = apiCall(json) { api.uploadAvatar(part) }
+        applyUser(response.user)
+    }
+
+    suspend fun deleteAvatar() {
+        val response = apiCall(json) { api.deleteAvatar() }
+        applyUser(response.user)
+    }
+
+    private suspend fun applyUser(user: UserDto) {
+        val sessionUser = user.toSessionUser()
+        tokenStore.updateUser(sessionUser)
+        sessionState.set(SessionState.LoggedIn(sessionUser))
+    }
+
+    /** Renueva la URL firmada de la foto y datos frescos al arrancar, sin bloquear. */
+    private suspend fun refreshProfileQuietly() {
+        val me = runCatching { apiCall(json) { api.me() } }.getOrNull() ?: return
+        if (tokenStore.session.value == null) return
+        applyUser(me.user)
+    }
 
     private fun deviceName(): String =
         Build.MODEL?.trim()?.takeIf { it.isNotEmpty() } ?: "Android"

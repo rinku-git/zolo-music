@@ -108,6 +108,8 @@ func (s *server) routes() http.Handler {
 			r.Use(s.requireAuth)
 			r.Post("/auth/logout", s.logout)
 			r.Get("/me", s.me)
+			r.Put("/me/avatar", s.uploadMyAvatar)
+			r.Delete("/me/avatar", s.deleteMyAvatar)
 			r.Get("/me/sessions", s.listMySessions)
 			r.Delete("/me/sessions/{id}", s.revokeMySession)
 			r.Post("/me/sessions/revoke-others", s.revokeOtherSessions)

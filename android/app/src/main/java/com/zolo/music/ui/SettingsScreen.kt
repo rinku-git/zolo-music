@@ -1,6 +1,9 @@
 package com.zolo.music.ui
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -55,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.zolo.music.BuildConfig
 import com.zolo.music.data.SessionUser
 import com.zolo.music.data.api.UserSessionDto
@@ -96,7 +102,12 @@ fun SettingsScreen(
     var confirmClearCache by rememberSaveable { mutableStateOf(false) }
     var confirmClearHistory by rememberSaveable { mutableStateOf(false) }
     var confirmRevokeOthers by rememberSaveable { mutableStateOf(false) }
+    var confirmRemoveAvatar by rememberSaveable { mutableStateOf(false) }
     var revokeTarget by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.uploadAvatar(uri)
+    }
 
     LaunchedEffect(state.notice) {
         val message = state.notice ?: return@LaunchedEffect
@@ -135,6 +146,44 @@ fun SettingsScreen(
                 SettingsSectionTitle("Cuenta")
                 SettingsCard {
                     AccountHeader(user)
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Filled.PhotoCamera,
+                        title = "Cambiar foto",
+                        subtitle = if (state.avatarBusy) "Subiendo imagen…" else "Elige una imagen de tu galería",
+                        enabled = !state.avatarBusy,
+                        onClick = {
+                            pickAvatar.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        trailing = {
+                            if (state.avatarBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = ZoloGold,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = ZoloMuted,
+                                )
+                            }
+                        },
+                    )
+                    if (!user.avatarUrl.isNullOrBlank()) {
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Filled.DeleteOutline,
+                            title = "Quitar foto",
+                            subtitle = "Volver a mostrar las iniciales",
+                            enabled = !state.avatarBusy,
+                            destructive = true,
+                            onClick = { confirmRemoveAvatar = true },
+                        )
+                    }
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.AutoMirrored.Filled.Logout,
@@ -455,6 +504,18 @@ fun SettingsScreen(
             onDismiss = { confirmClearHistory = false },
         )
     }
+    if (confirmRemoveAvatar) {
+        ConfirmDialog(
+            title = "Quitar foto",
+            text = "Tu perfil volverá a mostrar las iniciales. Podrás subir otra foto cuando quieras.",
+            confirmLabel = "Quitar foto",
+            onConfirm = {
+                confirmRemoveAvatar = false
+                viewModel.removeAvatar()
+            },
+            onDismiss = { confirmRemoveAvatar = false },
+        )
+    }
     if (confirmRevokeOthers) {
         ConfirmDialog(
             title = "Cerrar otras sesiones",
@@ -508,6 +569,15 @@ private fun AccountHeader(user: SessionUser) {
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,
             )
+            val avatarRequest = rememberZoloImageRequest(user.avatarUrl)
+            if (avatarRequest != null) {
+                AsyncImage(
+                    model = avatarRequest,
+                    contentDescription = "Foto de perfil",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().clip(CircleShape),
+                )
+            }
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

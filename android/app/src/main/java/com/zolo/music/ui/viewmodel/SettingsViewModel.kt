@@ -1,6 +1,12 @@
 package com.zolo.music.ui.viewmodel
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
@@ -14,6 +20,7 @@ import com.zolo.music.data.userMessage
 import com.zolo.music.ui.CoverPalette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +33,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 sealed interface ServerStatus {
     data object Idle : ServerStatus
@@ -41,6 +49,7 @@ data class SettingsUiState(
     val sessionsBusy: Boolean = false,
     val cacheBytes: Long = 0L,
     val serverStatus: ServerStatus = ServerStatus.Idle,
+    val avatarBusy: Boolean = false,
     val notice: String? = null,
 )
 
@@ -124,6 +133,83 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setWifiOnlyDownloads(enabled) }
     }
 
+    fun uploadAvatar(uri: Uri) {
+        if (_state.value.avatarBusy) return
+        _state.update { it.copy(avatarBusy = true) }
+        viewModelScope.launch {
+            runCatching {
+                val bytes = withContext(Dispatchers.IO) { prepareAvatarJpeg(uri) }
+                auth.uploadAvatar(bytes, "image/jpeg")
+            }
+                .onSuccess { notice("Foto de perfil actualizada") }
+                .onFailure { error -> notice(error.userMessage()) }
+            _state.update { it.copy(avatarBusy = false) }
+        }
+    }
+
+    fun removeAvatar() {
+        if (_state.value.avatarBusy) return
+        _state.update { it.copy(avatarBusy = true) }
+        viewModelScope.launch {
+            runCatching { auth.deleteAvatar() }
+                .onSuccess { notice("Foto de perfil eliminada") }
+                .onFailure { error -> notice(error.userMessage()) }
+            _state.update { it.copy(avatarBusy = false) }
+        }
+    }
+
+    /**
+     * Decodifica la imagen de la galería (aplica la orientación EXIF, admite HEIC en
+     * Android 9+) y la reencodea como JPEG a un tamaño razonable antes de subirla.
+     */
+    private fun prepareAvatarJpeg(uri: Uri): ByteArray {
+        val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            decodeModern(uri)
+        } else {
+            decodeLegacy(uri)
+        }
+        try {
+            val out = ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)) {
+                throw IllegalStateException("No se pudo procesar la imagen")
+            }
+            return out.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun decodeModern(uri: Uri): Bitmap {
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val maxSide = maxOf(info.size.width, info.size.height)
+            if (maxSide > AVATAR_MAX_SIDE) {
+                val scale = AVATAR_MAX_SIDE.toFloat() / maxSide
+                decoder.setTargetSize(
+                    (info.size.width * scale).roundToInt().coerceAtLeast(1),
+                    (info.size.height * scale).roundToInt().coerceAtLeast(1),
+                )
+            }
+        }
+    }
+
+    private fun decodeLegacy(uri: Uri): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalStateException("No se pudo leer la imagen")
+        }
+        val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (maxSide / sample > AVATAR_MAX_SIDE * 2) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: throw IllegalStateException("No se pudo leer la imagen")
+    }
+
     fun clearDownloads() {
         offline.removeAll()
         notice("Descargas eliminadas")
@@ -191,6 +277,10 @@ class SettingsViewModel @Inject constructor(
     private fun directorySize(dir: File): Long {
         if (!dir.exists()) return 0L
         return dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    private companion object {
+        const val AVATAR_MAX_SIDE = 1440
     }
 }
 

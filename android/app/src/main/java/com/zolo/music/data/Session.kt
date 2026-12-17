@@ -18,6 +18,7 @@ data class SessionUser(
     val username: String,
     val role: String,
     val totpEnabled: Boolean,
+    val avatarUrl: String? = null,
 )
 
 fun UserDto.toSessionUser(): SessionUser = SessionUser(
@@ -25,6 +26,7 @@ fun UserDto.toSessionUser(): SessionUser = SessionUser(
     username = username,
     role = role,
     totpEnabled = totpEnabled,
+    avatarUrl = avatarUrl,
 )
 
 @Singleton
