@@ -64,17 +64,24 @@ class LibraryViewModel @Inject constructor(
     fun selectFilter(filter: LibraryFilter) {
         _state.update { it.copy(filter = filter) }
         when (filter) {
-            LibraryFilter.PLAYLISTS -> loadPlaylists(force = true)
+            LibraryFilter.PLAYLISTS -> {
+                loadFavorites(force = true)
+                loadPlaylists(force = true)
+            }
+
             LibraryFilter.ALBUMS -> loadReleases(force = true)
             LibraryFilter.ARTISTS -> loadArtists(force = true)
         }
     }
 
-    /** Relee solo la sección activa (y el contador de favoritos) al entrar o volver. */
+    /** Relee solo la sección activa (y el contador de favoritos si aplica) al entrar o volver. */
     fun refreshActive() {
-        loadFavorites(force = true)
         when (_state.value.filter) {
-            LibraryFilter.PLAYLISTS -> loadPlaylists(force = true)
+            LibraryFilter.PLAYLISTS -> {
+                loadFavorites(force = true)
+                loadPlaylists(force = true)
+            }
+
             LibraryFilter.ALBUMS -> loadReleases(force = true)
             LibraryFilter.ARTISTS -> loadArtists(force = true)
         }

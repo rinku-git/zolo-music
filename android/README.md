@@ -102,14 +102,17 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   campos de reproducción que necesitan (`derivedStateOf`) para que el tick de
   posición de 500 ms no recomponga listas, y las cuadrículas se memorizan.
 - **Biblioteca** (`LibraryScreen`): título “Tu biblioteca” con botón `+` para crear
-  una lista; dos tarjetas fijas arriba (**Canciones que te gustan** y
-  **Descargas**) y chips `Listas · Álbumes · Artistas`. Listas en cuadrícula de 2
+  una lista; chips `Listas · Álbumes · Artistas`. En **Listas** aparecen arriba
+  las dos tarjetas fijas (**Canciones que te gustan** y **Descargas**), que no se
+  muestran en Álbumes ni en Artistas. Listas en cuadrícula de 2
   columnas con portada de la primera pista (o degradado Zolo con la onda) y
   “N pistas”; álbumes guardados (`GET /v1/favorites/releases`) en cuadrícula con
   portada, título y “Artista · Año · Tipo”; artistas seguidos
   (`GET /v1/library/artists`) en filas con avatar circular. Estados vacíos,
-  skeletons, error con reintento y recarga al volver a la pestaña o de un
-  detalle. El detalle de artista tiene un corazón para **seguir / dejar de
+  error con reintento y recarga silenciosa al volver a la pestaña o de un
+  detalle (los skeletons solo aparecen si la primera carga tarda más de 300 ms;
+  las recargas de una sección ya cargada, aunque esté vacía, no parpadean). El
+  detalle de artista tiene un corazón para **seguir / dejar de
   seguir** (`PUT/DELETE /v1/artists/{id}/follow`) que alimenta la sección de
   artistas.
 - **Favoritos** (`FavoritesScreen`, ruta `library/favorites`): etiqueta “TUS

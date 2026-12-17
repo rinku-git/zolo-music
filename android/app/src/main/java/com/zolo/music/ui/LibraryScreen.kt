@@ -67,6 +67,7 @@ import com.zolo.music.ui.theme.ZoloGold
 import com.zolo.music.ui.viewmodel.DownloadsViewModel
 import com.zolo.music.ui.viewmodel.LibraryFilter
 import com.zolo.music.ui.viewmodel.LibraryViewModel
+import kotlinx.coroutines.delay
 
 private val GridGap = 14.dp
 
@@ -107,6 +108,12 @@ fun LibraryScreen(
 
     val playlistRows = remember(state.playlists) { state.playlists.chunked(2) }
     val releaseRows = remember(state.releases) { state.releases.chunked(2) }
+    val playlistsInitialLoading = state.playlistsLoading && !state.playlistsLoaded
+    val releasesInitialLoading = state.releasesLoading && !state.releasesLoaded
+    val artistsInitialLoading = state.artistsLoading && !state.artistsLoaded
+    val playlistsSkeleton = rememberDelayedLoading(playlistsInitialLoading)
+    val releasesSkeleton = rememberDelayedLoading(releasesInitialLoading)
+    val artistsSkeleton = rememberDelayedLoading(artistsInitialLoading)
 
     Column(
         modifier = Modifier
@@ -152,33 +159,39 @@ fun LibraryScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 28.dp),
         ) {
-            item(key = "pinned") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 4.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LikedSongsCard(
-                        count = state.favorites.size,
-                        modifier = Modifier.weight(1f),
-                        onClick = onFavoritesClick,
-                    )
-                    DownloadsCard(
-                        count = downloads.completed.size,
-                        bytes = downloads.totalBytes,
-                        modifier = Modifier.weight(1f),
-                        onClick = onDownloadsClick,
-                    )
+            if (state.filter == LibraryFilter.PLAYLISTS) {
+                item(key = "pinned") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 4.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        LikedSongsCard(
+                            count = state.favorites.size,
+                            modifier = Modifier.weight(1f),
+                            onClick = onFavoritesClick,
+                        )
+                        DownloadsCard(
+                            count = downloads.completed.size,
+                            bytes = downloads.totalBytes,
+                            modifier = Modifier.weight(1f),
+                            onClick = onDownloadsClick,
+                        )
+                    }
                 }
             }
 
             when (state.filter) {
                 LibraryFilter.PLAYLISTS -> {
                     when {
-                        state.playlistsLoading && state.playlists.isEmpty() -> items(2, key = { "pl_sk_$it" }) {
+                        playlistsInitialLoading && playlistsSkeleton -> items(2, key = { "pl_sk_$it" }) {
                             GridSkeletonRow()
+                        }
+
+                        playlistsInitialLoading -> item(key = "pl_loading_space") {
+                            Spacer(Modifier.height(120.dp))
                         }
 
                         state.playlistsError != null && state.playlists.isEmpty() -> item(key = "pl_err") {
@@ -239,8 +252,12 @@ fun LibraryScreen(
 
                 LibraryFilter.ALBUMS -> {
                     when {
-                        state.releasesLoading && state.releases.isEmpty() -> items(2, key = { "rel_sk_$it" }) {
+                        releasesInitialLoading && releasesSkeleton -> items(2, key = { "rel_sk_$it" }) {
                             GridSkeletonRow()
+                        }
+
+                        releasesInitialLoading -> item(key = "rel_loading_space") {
+                            Spacer(Modifier.height(120.dp))
                         }
 
                         state.releasesError != null && state.releases.isEmpty() -> item(key = "rel_err") {
@@ -288,7 +305,7 @@ fun LibraryScreen(
 
                 LibraryFilter.ARTISTS -> {
                     when {
-                        state.artistsLoading && state.artists.isEmpty() -> items(4, key = { "art_sk_$it" }) {
+                        artistsInitialLoading && artistsSkeleton -> items(4, key = { "art_sk_$it" }) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -310,6 +327,10 @@ fun LibraryScreen(
                                         .background(MaterialTheme.colorScheme.surface),
                                 )
                             }
+                        }
+
+                        artistsInitialLoading -> item(key = "art_loading_space") {
+                            Spacer(Modifier.height(160.dp))
                         }
 
                         state.artistsError != null && state.artists.isEmpty() -> item(key = "art_err") {
@@ -349,6 +370,26 @@ fun LibraryScreen(
             onCreate = { viewModel.createPlaylist(newTitle) },
         )
     }
+}
+
+/**
+ * Los skeletons solo aparecen si la primera carga tarda más que un pequeño
+ * margen. Así una respuesta rápida (o una sección vacía) no provoca un
+ * parpadeo de placeholders.
+ */
+@Composable
+private fun rememberDelayedLoading(loading: Boolean): Boolean {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) {
+            visible = false
+            delay(300)
+            visible = true
+        } else {
+            visible = false
+        }
+    }
+    return loading && visible
 }
 
 @Composable
