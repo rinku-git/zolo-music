@@ -23,6 +23,8 @@ data class ArtistUiState(
     val popular: List<ArtistPopularTrackDto> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
+    /** Artista seguido por el usuario (aparece en Biblioteca). */
+    val following: Boolean = false,
     /** Pistas marcadas como favoritas (grabaciones). */
     val favoriteIds: Set<String> = emptySet(),
     /** Filtro de la discografía: null = todo, o tipo de lanzamiento. */
@@ -60,7 +62,14 @@ class ArtistViewModel @Inject constructor(
                 } catch (_: Exception) {
                     emptyList()
                 }
-                _state.update { it.copy(artist = artist, popular = popular, loading = false) }
+                _state.update {
+                    it.copy(
+                        artist = artist,
+                        popular = popular,
+                        following = artist.following,
+                        loading = false,
+                    )
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _state.update { it.copy(loading = false, error = e.userMessage()) }
@@ -151,6 +160,33 @@ class ArtistViewModel @Inject constructor(
             source = sourceLabel(),
         )
         _state.update { it.copy(message = "“${track.title}” agregada a la fila.") }
+    }
+
+    fun toggleFollow() {
+        val artist = _state.value.artist ?: return
+        val following = !_state.value.following
+        _state.update { it.copy(following = following, message = null) }
+        viewModelScope.launch {
+            try {
+                if (following) {
+                    library.followArtist(artist.id)
+                } else {
+                    library.unfollowArtist(artist.id)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _state.update {
+                    it.copy(
+                        following = !following,
+                        message = if (following) {
+                            "No se pudo seguir al artista."
+                        } else {
+                            "No se pudo dejar de seguir al artista."
+                        },
+                    )
+                }
+            }
+        }
     }
 
     fun toggleTrackFavorite(recordingId: String) {

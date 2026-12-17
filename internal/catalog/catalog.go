@@ -289,6 +289,7 @@ type ArtistDetail struct {
 	TrackCount int `json:"track_count"`
 	// ArtURLFull es la variante grande de la foto del artista; la rellena la API.
 	ArtURLFull string    `json:"art_url_full,omitempty"`
+	Following  bool      `json:"following"`
 	Releases   []Release `json:"releases"`
 }
 
@@ -555,6 +556,88 @@ func (s *Service) Releases(ctx context.Context, opts ListOptions) (ReleasePage, 
 		}
 	}
 	return page, nil
+}
+
+// ReleasesByIDs devuelve las ediciones indicadas respetando el orden de los IDs.
+func (s *Service) ReleasesByIDs(ctx context.Context, ids []string) ([]Release, error) {
+	if len(ids) == 0 {
+		return []Release{}, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
+			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
+			COALESCE(r.disc_count, 1),
+			EXISTS (
+				SELECT 1 FROM release_tracks rt
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				JOIN track_files tf ON tf.id = rtf.track_file_id
+				WHERE rt.release_id = r.id AND tf.art_key IS NOT NULL
+			)
+		FROM releases r
+		LEFT JOIN artists ar ON ar.id = r.album_artist_id
+		WHERE r.id = ANY($1) AND r.deleted_at IS NULL`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list, err := scanReleases(rows)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]Release, len(list))
+	for _, rel := range list {
+		byID[rel.ID] = rel
+	}
+	out := make([]Release, 0, len(list))
+	for _, id := range ids {
+		if rel, ok := byID[id]; ok {
+			out = append(out, rel)
+		}
+	}
+	return out, nil
+}
+
+// ArtistsByIDs devuelve los artistas indicados respetando el orden de los IDs.
+func (s *Service) ArtistsByIDs(ctx context.Context, ids []string) ([]Artist, error) {
+	if len(ids) == 0 {
+		return []Artist{}, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT a.id, a.name, COALESCE(a.sort_name, ''),
+			(SELECT count(*) FROM releases r
+			 WHERE r.album_artist_id = a.id AND r.deleted_at IS NULL),
+			EXISTS (
+				SELECT 1 FROM releases r
+				JOIN release_tracks rt ON rt.release_id = r.id
+				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
+				JOIN track_files tf ON tf.id = rtf.track_file_id
+				WHERE r.album_artist_id = a.id AND tf.art_key IS NOT NULL
+			), COALESCE(a.image_sha256, ''), a.name_norm
+		FROM artists a
+		WHERE a.id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	byID := make(map[string]Artist, len(ids))
+	for rows.Next() {
+		var a Artist
+		if err := rows.Scan(&a.ID, &a.Name, &a.SortName, &a.ReleaseCount, &a.HasArt,
+			&a.ImageSHA256, &a.norm); err != nil {
+			return nil, err
+		}
+		byID[a.ID] = a
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]Artist, 0, len(byID))
+	for _, id := range ids {
+		if a, ok := byID[id]; ok {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }
 
 // Release devuelve una edición con sus pistas.

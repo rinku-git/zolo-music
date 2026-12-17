@@ -153,6 +153,15 @@ func (s *server) getArtist(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.attachReleaseArts(r.Context(), artist.Releases)
+	if s.opts.Library != nil {
+		if userID, ok := currentUserID(r); ok {
+			if following, err := s.opts.Library.IsFollowing(r.Context(), userID, artist.ID); err == nil {
+				artist.Following = following
+			} else {
+				s.log.Error("consultar artista seguido", "artist", artist.ID, "error", err)
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, artist)
 }
 

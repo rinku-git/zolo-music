@@ -157,10 +157,14 @@ func (s *server) routes() http.Handler {
 			r.Get("/search", s.searchCatalog)
 
 			r.Get("/favorites", s.listFavorites)
+			r.Get("/favorites/releases", s.listReleaseFavorites)
 			r.Put("/favorites/{recordingId}", s.addFavorite)
 			r.Delete("/favorites/{recordingId}", s.removeFavorite)
 			r.Put("/releases/{id}/favorite", s.addReleaseFavorite)
 			r.Delete("/releases/{id}/favorite", s.removeReleaseFavorite)
+			r.Get("/library/artists", s.listFollowedArtists)
+			r.Put("/artists/{id}/follow", s.followArtist)
+			r.Delete("/artists/{id}/follow", s.unfollowArtist)
 
 			r.Post("/history/plays", s.recordPlays)
 			r.Get("/history/recent", s.recentPlays)

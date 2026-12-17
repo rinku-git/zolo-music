@@ -152,6 +152,8 @@ fun ArtistScreen(
                     artist = artist,
                     popular = state.popular,
                     selectedType = state.selectedType,
+                    following = state.following,
+                    onToggleFollow = viewModel::toggleFollow,
                     favoriteIds = state.favoriteIds,
                     downloadsState = downloadsState,
                     playback = playback,
@@ -191,6 +193,8 @@ private fun ArtistContent(
     artist: ArtistDetailDto,
     popular: List<ArtistPopularTrackDto>,
     selectedType: String?,
+    following: Boolean,
+    onToggleFollow: () -> Unit,
     favoriteIds: Set<String>,
     downloadsState: OfflineUiState,
     playback: PlaybackUiState,
@@ -291,8 +295,10 @@ private fun ArtistContent(
                 playable = playable,
                 isPlaying = artistActive && playback.isPlaying,
                 shuffleActive = artistActive && playback.shuffleEnabled,
+                following = following,
                 onPlayPause = { if (artistActive) onTogglePlayback() else onPlayAll() },
                 onShuffle = { if (artistActive) onToggleShuffle() else onShuffle() },
+                onToggleFollow = onToggleFollow,
             )
         }
 
@@ -443,8 +449,10 @@ private fun ArtistActions(
     playable: Boolean,
     isPlaying: Boolean,
     shuffleActive: Boolean,
+    following: Boolean,
     onPlayPause: () -> Unit,
     onShuffle: () -> Unit,
+    onToggleFollow: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -470,6 +478,13 @@ private fun ArtistActions(
             )
         }
         Spacer(Modifier.weight(1f))
+        IconButton(onClick = onToggleFollow) {
+            Icon(
+                imageVector = if (following) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (following) "Dejar de seguir" else "Seguir artista",
+                tint = if (following) ZoloGold else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         IconButton(onClick = onShuffle, enabled = playable) {
             Icon(
                 imageVector = Icons.Filled.Shuffle,

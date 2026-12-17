@@ -29,6 +29,16 @@ class LibraryRepository @Inject constructor(
     suspend fun removeReleaseFavorite(releaseId: String) =
         apiCall(json) { api.removeReleaseFavorite(releaseId) }
 
+    suspend fun releaseFavorites() = apiCall(json) { api.releaseFavorites() }.releases
+
+    suspend fun followedArtists() = apiCall(json) { api.followedArtists() }.artists
+
+    suspend fun followArtist(artistId: String) =
+        apiCall(json) { api.followArtist(artistId) }
+
+    suspend fun unfollowArtist(artistId: String) =
+        apiCall(json) { api.unfollowArtist(artistId) }
+
     suspend fun playlists() = apiCall(json) { api.playlists().playlists }
 
     suspend fun createPlaylist(title: String, description: String = "") =

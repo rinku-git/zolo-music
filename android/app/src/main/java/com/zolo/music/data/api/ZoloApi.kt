@@ -71,6 +71,18 @@ interface ZoloApi {
     @GET("v1/favorites")
     suspend fun favorites(): FavoritesResponseDto
 
+    @GET("v1/favorites/releases")
+    suspend fun releaseFavorites(): ReleaseFavoritesResponseDto
+
+    @GET("v1/library/artists")
+    suspend fun followedArtists(): ArtistPageDto
+
+    @PUT("v1/artists/{id}/follow")
+    suspend fun followArtist(@Path("id") artistId: String)
+
+    @DELETE("v1/artists/{id}/follow")
+    suspend fun unfollowArtist(@Path("id") artistId: String)
+
     @PUT("v1/favorites/{id}")
     suspend fun addFavorite(@Path("id") recordingId: String)
 

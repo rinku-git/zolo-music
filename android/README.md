@@ -9,9 +9,9 @@ UI. Incluye login, inicio con “Escuchado recientemente” y “Recién agregad
 mini player, detalle de artista/edición, búsqueda de artistas/ediciones/pistas,
 cola reproducible, favoritos, listas propias, reproducción en background con
 Media3, renovación de URLs firmadas de B2 y descargas de pistas para escuchar
-sin conexión (`DownloadService` + `SimpleCache`). Las pestañas Biblioteca y
-Ajustes muestran por ahora un placeholder; su UI anterior sigue en el código
-para reconstruirla una por una. Todavía no incluye Room ni Paging 3.
+sin conexión (`DownloadService` + `SimpleCache`). La pestaña Ajustes muestra por
+ahora un placeholder; el resto de pestañas ya tienen su UI nueva. Todavía no
+incluye Room ni Paging 3.
 
 ## Stack
 
@@ -89,6 +89,25 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   El avatar abre el menú con **Cerrar sesión**; la campana avisa que todavía no
   hay notificaciones.
 - **Atrás** sube un nivel. La reproducción sigue al salir del reproductor.
+- **Biblioteca** (`LibraryScreen`): título “Tu biblioteca” con botón `+` para crear
+  una lista; dos tarjetas fijas arriba (**Canciones que te gustan** y
+  **Descargas**) y chips `Listas · Álbumes · Artistas`. Listas en cuadrícula de 2
+  columnas con portada de la primera pista (o degradado Zolo con la onda) y
+  “N pistas”; álbumes guardados (`GET /v1/favorites/releases`) en cuadrícula con
+  portada, título y “Artista · Año · Tipo”; artistas seguidos
+  (`GET /v1/library/artists`) en filas con avatar circular. Estados vacíos,
+  skeletons, error con reintento y recarga al volver a la pestaña o de un
+  detalle. El detalle de artista tiene un corazón para **seguir / dejar de
+  seguir** (`PUT/DELETE /v1/artists/{id}/follow`) que alimenta la sección de
+  artistas.
+- **Favoritos** (`FavoritesScreen`, ruta `library/favorites`): etiqueta “TUS
+  FAVORITOS”, título “Canciones que te gustan”, contador, play/pausa y
+  aleatorio, y lista de pistas con portada y menú completo; quitar el corazón
+  actualiza la lista al instante.
+- **Descargas** (`DownloadsScreen`, ruta `library/downloads`): resumen
+  “N pistas · tamaño”, reproducir todas, pausar/reanudar, borrar todas con
+  confirmación, secciones “En curso” (progreso, reintentar) y “Disponibles sin
+  conexión” (reproducir, quitar).
 - **Detalle de artista** (`ArtistScreen`): barra superior sin título (solo `←` y
   `…`); el nombre del artista aparece en la barra al hacer scroll y salir del
   hero. El hero muestra la foto circular grande con anillo dorado y resplandor
@@ -237,9 +256,9 @@ android/
 │  │  └─ PlaybackDataSource   # ResolvingDataSource + reintento 401/403
 │  ├─ ui/
 │  │  ├─ HomeScreen, LoginScreen, PlaceholderScreen, Brand
-│  │  ├─ LibraryScreen, SearchScreen, CollectionScreen, ArtistScreen,
-│  │  │  ReleaseScreen, PlayerScreen, QueueScreen, PlaylistScreen,
-│  │  │  LibraryCollections (Favoritos/Listas)
+│  │  ├─ LibraryScreen, FavoritesScreen, DownloadsScreen, SearchScreen,
+│  │  │  CollectionScreen, ArtistScreen, ReleaseScreen, PlayerScreen,
+│  │  │  QueueScreen, PlaylistScreen
 │  │  ├─ AddToPlaylistSheet   # favorito + lista desde una pista
 │  │  ├─ Components.kt        # top bar, portada, filas de pista, mini-player
 │  │  └─ viewmodel/           # Hilt ViewModels (home, search, library, playlist…)
@@ -265,8 +284,12 @@ GET  /v1/releases/{id}
 GET  /v1/search?q=&limit=50
 GET  /v1/recordings/{id}/playback
 GET  /v1/favorites
+GET  /v1/favorites/releases
 PUT  /v1/favorites/{recordingId}
 DELETE /v1/favorites/{recordingId}
+GET  /v1/library/artists
+PUT  /v1/artists/{id}/follow
+DELETE /v1/artists/{id}/follow
 GET  /v1/playlists
 POST /v1/playlists
 GET  /v1/playlists/{id}
@@ -291,8 +314,10 @@ DELETE /v1/playlists/{id}/items/{itemId}
   la posición final usando el mismo `client_event_id`, así que no se duplica. El
   registro queda siempre activo y se informa en la política de privacidad. El
   historial local de DataStore solo actúa como respaldo cuando la API no responde.
-- Las notificaciones del icono de campana todavía no existen y las pestañas
-  Biblioteca y Ajustes están en construcción.
+- Las notificaciones del icono de campana todavía no existen y la pestaña
+  Ajustes está en construcción. La Biblioteca ya no incluye las listas de todo
+  el catálogo (todos los artistas y ediciones): se centra en contenido
+  guardado/seguido y el descubrimiento queda en Inicio, Buscar y la búsqueda.
 - Los estados de ánimo son heurísticos: se derivan del nombre de los géneros
   etiquetados en los MP3 (no hay metadato de mood); si faltan etiquetas de
   género, pueden aparecer menos moods o compartir pistas entre varios.

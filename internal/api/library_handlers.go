@@ -171,6 +171,16 @@ func (s *server) listPlaylists(w http.ResponseWriter, r *http.Request) {
 		s.writeLibraryError(w, "listar listas", err)
 		return
 	}
+	ids := make([]string, 0, len(items))
+	for _, p := range items {
+		if p.CoverRecordingID != "" {
+			ids = append(ids, p.CoverRecordingID)
+		}
+	}
+	urls := s.recordingArtURLs(r.Context(), ids)
+	for i := range items {
+		items[i].ArtURL = urls[items[i].CoverRecordingID]
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"playlists": items})
 }
 

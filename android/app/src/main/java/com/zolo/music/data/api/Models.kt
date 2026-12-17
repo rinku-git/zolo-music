@@ -66,6 +66,7 @@ data class ArtistDetailDto(
     @SerialName("art_url") val artUrl: String? = null,
     @SerialName("art_url_full") val artUrlFull: String? = null,
     @SerialName("track_count") val trackCount: Int? = null,
+    val following: Boolean = false,
     val releases: List<ReleaseDto> = emptyList(),
 )
 
@@ -147,6 +148,11 @@ data class ReleasePageDto(
 )
 
 @Serializable
+data class ReleaseFavoritesResponseDto(
+    val releases: List<ReleaseDto> = emptyList(),
+)
+
+@Serializable
 data class ReleaseDetailDto(
     val id: String,
     val title: String,
@@ -194,6 +200,7 @@ data class PlaylistDto(
     val title: String,
     val description: String = "",
     @SerialName("item_count") val itemCount: Int = 0,
+    @SerialName("art_url") val artUrl: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
 )

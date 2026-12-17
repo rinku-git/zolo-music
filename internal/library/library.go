@@ -38,8 +38,12 @@ type Playlist struct {
 	Title       string    `json:"title"`
 	Description string    `json:"description,omitempty"`
 	ItemCount   int       `json:"item_count"`
+	ArtURL      string    `json:"art_url,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// CoverRecordingID es la primera pista de la lista; la API la usa para
+	// firmar ArtURL y no se serializa.
+	CoverRecordingID string `json:"-"`
 }
 
 // PlaylistItem es una posición de una lista con los datos de su grabación.
@@ -131,7 +135,15 @@ func (s *Service) Playlists(ctx context.Context, userID string) ([]Playlist, err
 	rows, err := s.pool.Query(ctx, `
 		SELECT p.id, p.title, COALESCE(p.description, ''),
 			(SELECT count(*) FROM playlist_items pi WHERE pi.playlist_id = p.id),
-			p.created_at, p.updated_at
+			p.created_at, p.updated_at,
+			(
+				SELECT pi.recording_id::text
+				FROM playlist_items pi
+				JOIN recordings rec ON rec.id = pi.recording_id AND rec.deleted_at IS NULL
+				WHERE pi.playlist_id = p.id
+				ORDER BY pi.position, pi.added_at
+				LIMIT 1
+			)
 		FROM playlists p
 		WHERE p.owner_id = $1
 		ORDER BY p.updated_at DESC, p.title`, userID)
@@ -143,9 +155,13 @@ func (s *Service) Playlists(ctx context.Context, userID string) ([]Playlist, err
 	out := []Playlist{}
 	for rows.Next() {
 		var p Playlist
+		var cover *string
 		if err := rows.Scan(&p.ID, &p.Title, &p.Description, &p.ItemCount,
-			&p.CreatedAt, &p.UpdatedAt); err != nil {
+			&p.CreatedAt, &p.UpdatedAt, &cover); err != nil {
 			return nil, err
+		}
+		if cover != nil {
+			p.CoverRecordingID = *cover
 		}
 		out = append(out, p)
 	}

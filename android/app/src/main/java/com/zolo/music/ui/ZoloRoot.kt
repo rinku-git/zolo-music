@@ -148,7 +148,21 @@ private fun MainNavigation(
                 composable("collection/{kind}/{id}") {
                     CollectionScreen(onBack = { navController.popBackStack() })
                 }
-                composable("library") { PlaceholderScreen("Biblioteca", Icons.Filled.LibraryMusic) }
+                composable("library") {
+                    LibraryScreen(
+                        onArtistClick = { navController.navigate("artist/$it") },
+                        onReleaseClick = { navController.navigate("release/$it") },
+                        onPlaylistClick = { navController.navigate("playlist/$it") },
+                        onFavoritesClick = { navController.navigate("library/favorites") },
+                        onDownloadsClick = { navController.navigate("library/downloads") },
+                    )
+                }
+                composable("library/favorites") {
+                    FavoritesScreen(onBack = { navController.popBackStack() })
+                }
+                composable("library/downloads") {
+                    DownloadsScreen(onBack = { navController.popBackStack() })
+                }
                 composable("settings") { PlaceholderScreen("Ajustes", Icons.Filled.Settings) }
                 composable("artist/{artistId}") {
                     ArtistScreen(

@@ -42,3 +42,27 @@ func (s *Service) IsReleaseFavorite(ctx context.Context, userID, releaseID strin
 		userID, releaseID).Scan(&favorited)
 	return favorited, err
 }
+
+// ReleaseFavorites devuelve los IDs de las ediciones guardadas, de la más
+// reciente a la más antigua.
+func (s *Service) ReleaseFavorites(ctx context.Context, userID string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT rf.release_id::text
+		FROM release_favorites rf
+		JOIN releases r ON r.id = rf.release_id AND r.deleted_at IS NULL
+		WHERE rf.user_id = $1
+		ORDER BY rf.created_at DESC, r.title_norm`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
