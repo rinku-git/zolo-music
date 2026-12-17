@@ -26,6 +26,10 @@ object CoverPalette {
     fun cached(artUrl: String?): Color? =
         artUrl?.takeIf { it.isNotBlank() }?.let { cache[cacheKey(it)] }
 
+    fun clearCache() {
+        cache.clear()
+    }
+
     suspend fun dominantColor(context: Context, artUrl: String?): Color? {
         if (artUrl.isNullOrBlank()) return null
         cached(artUrl)?.let { return it }

@@ -4,6 +4,8 @@ import android.os.Build
 import com.zolo.music.data.api.LoginRequest
 import com.zolo.music.data.api.RefreshRequest
 import com.zolo.music.data.api.ZoloApi
+import com.zolo.music.data.api.PingDto
+import com.zolo.music.data.api.UserSessionDto
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -95,6 +97,15 @@ class AuthRepository @Inject constructor(
         tokenStore.clear()
         sessionState.set(SessionState.LoggedOut)
     }
+
+    suspend fun sessions() = apiCall(json) { api.mySessions() }.sessions
+
+    suspend fun revokeSession(id: String) = apiCall(json) { api.revokeMySession(id) }
+
+    suspend fun revokeOtherSessions(): Int =
+        apiCall(json) { api.revokeOtherSessions() }.revoked
+
+    suspend fun ping() = apiCall(json) { api.ping() }
 
     private fun deviceName(): String =
         Build.MODEL?.trim()?.takeIf { it.isNotEmpty() } ?: "Android"

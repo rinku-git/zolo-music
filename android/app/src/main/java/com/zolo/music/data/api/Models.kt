@@ -40,6 +40,33 @@ data class UserDto(
 )
 
 @Serializable
+data class UserSessionDto(
+    val id: String,
+    @SerialName("device_name") val deviceName: String? = null,
+    val platform: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("last_seen") val lastSeen: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    val current: Boolean = false,
+)
+
+@Serializable
+data class UserSessionsResponseDto(
+    val sessions: List<UserSessionDto> = emptyList(),
+)
+
+@Serializable
+data class RevokeOthersResponseDto(
+    val revoked: Int = 0,
+)
+
+@Serializable
+data class PingDto(
+    val message: String = "",
+    val version: String = "",
+)
+
+@Serializable
 data class ArtistDto(
     val id: String,
     val name: String,

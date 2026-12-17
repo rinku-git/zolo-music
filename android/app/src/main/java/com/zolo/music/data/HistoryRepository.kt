@@ -14,6 +14,7 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -51,6 +52,11 @@ class HistoryRepository @Inject constructor(
     private val flushMutex = Mutex()
 
     private val pendingKey = stringPreferencesKey("pending")
+
+    /** Número de escuchas guardadas en disco pendientes de enviar al servidor. */
+    val pendingCount: Flow<Int> = context.playQueueDataStore.data.map { prefs ->
+        decode(prefs[pendingKey]).size
+    }
 
     /**
      * Guarda o actualiza una escucha con un [clientEventId] estable. Al cruzar el umbral

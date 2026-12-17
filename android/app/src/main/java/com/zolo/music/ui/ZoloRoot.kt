@@ -162,7 +162,17 @@ private fun MainNavigation(
                 composable("library/downloads") {
                     DownloadsScreen(onBack = { navController.popBackStack() })
                 }
-                composable("settings") { PlaceholderScreen("Ajustes", Icons.Filled.Settings) }
+                composable("settings") {
+                    SettingsScreen(
+                        user = user,
+                        onLogout = onLogout,
+                        onDownloadsClick = { navController.navigate("library/downloads") },
+                        onPrivacyClick = { navController.navigate("settings/privacy") },
+                    )
+                }
+                composable("settings/privacy") {
+                    PrivacyScreen(onBack = { navController.popBackStack() })
+                }
                 composable("artist/{artistId}") {
                     ArtistScreen(
                         onBack = { navController.popBackStack() },

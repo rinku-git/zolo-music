@@ -54,6 +54,11 @@ class RecentRepository @Inject constructor(@ApplicationContext private val conte
         }
     }
 
+    /** Borra solo el respaldo local; el historial del servidor no se toca. */
+    suspend fun clear() {
+        context.recentsDataStore.edit { prefs -> prefs.remove(Key) }
+    }
+
     private fun decode(raw: String?): List<RecentTrack> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<RecentTrack>>(raw) }

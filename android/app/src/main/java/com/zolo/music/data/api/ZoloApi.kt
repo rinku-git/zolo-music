@@ -21,6 +21,18 @@ interface ZoloApi {
     @POST("v1/auth/logout")
     suspend fun logout()
 
+    @GET("v1/ping")
+    suspend fun ping(): PingDto
+
+    @GET("v1/me/sessions")
+    suspend fun mySessions(): UserSessionsResponseDto
+
+    @DELETE("v1/me/sessions/{id}")
+    suspend fun revokeMySession(@Path("id") id: String)
+
+    @POST("v1/me/sessions/revoke-others")
+    suspend fun revokeOtherSessions(): RevokeOthersResponseDto
+
     @GET("v1/artists")
     suspend fun artists(
         @Query("limit") limit: Int,

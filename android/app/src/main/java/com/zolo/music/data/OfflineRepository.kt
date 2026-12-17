@@ -1,8 +1,11 @@
 package com.zolo.music.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -92,6 +95,7 @@ class OfflineRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     val manager: DownloadManager,
     private val json: Json,
+    private val settings: SettingsRepository,
 ) {
     private val _state = MutableStateFlow(OfflineUiState())
     val state = _state.asStateFlow()
@@ -176,6 +180,16 @@ class OfflineRepository @Inject constructor(
         if (existing != null && (existing.isCompleted || existing.isActive || existing.isRemoving)) {
             return
         }
+        if (settings.wifiOnlyDownloads.value && !hasUnmeteredNetwork()) {
+            mainHandler.post {
+                Toast.makeText(
+                    context,
+                    "Conéctate a Wi-Fi para descargar",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            return
+        }
         val uri = recordingUri(track.recordingId)
         val request = DownloadRequest.Builder(track.recordingId, uri)
             .setMimeType(MimeTypes.AUDIO_MPEG)
@@ -197,6 +211,15 @@ class OfflineRepository @Inject constructor(
                 /* foreground= */ false,
             )
         }
+    }
+
+    private fun hasUnmeteredNetwork(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     fun remove(recordingId: String) {

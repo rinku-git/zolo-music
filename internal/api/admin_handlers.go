@@ -120,6 +120,7 @@ type sessionDTO struct {
 	LastSeen   time.Time  `json:"last_seen"`
 	ExpiresAt  time.Time  `json:"expires_at"`
 	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	Current    bool       `json:"current,omitempty"`
 }
 
 func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {

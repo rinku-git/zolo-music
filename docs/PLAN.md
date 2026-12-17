@@ -627,9 +627,9 @@ Edición:     tipo (Álbum/Sencillo/EP), reproducir, aleatorio, guardar en bibli
              descargar (toggle), agregar a la fila/lista, favoritos por pista
 Cola:        orden actual, saltar, vaciar; aleatorio del reproductor sobre la cola
 Navegación:  barra inferior y mini player visibles en todas las pantallas salvo reproductor y cola
-Buscar:      en construcción
-Biblioteca:  en construcción (favoritos, listas y descargas ya existen en código)
-Ajustes:     en construcción
+Buscar:      Explorar (géneros/moods) + resultados con filtros
+Biblioteca:  Tu biblioteca (favoritos, listas, álbumes, artistas, descargas)
+Ajustes:     cuenta y sesiones, Wi-Fi-only, almacenamiento, privacidad, acerca de
 ```
 
 El inicio combina el historial local de reproducción (DataStore, por

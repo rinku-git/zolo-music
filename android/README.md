@@ -9,9 +9,9 @@ UI. Incluye login, inicio con “Escuchado recientemente” y “Recién agregad
 mini player, detalle de artista/edición, búsqueda de artistas/ediciones/pistas,
 cola reproducible, favoritos, listas propias, reproducción en background con
 Media3, renovación de URLs firmadas de B2 y descargas de pistas para escuchar
-sin conexión (`DownloadService` + `SimpleCache`). La pestaña Ajustes muestra por
-ahora un placeholder; el resto de pestañas ya tienen su UI nueva. Todavía no
-incluye Room ni Paging 3.
+sin conexión (`DownloadService` + `SimpleCache`). Todas las pestañas tienen su UI
+nueva, incluida Ajustes (cuenta y sesiones, descargas por Wi-Fi, almacenamiento,
+privacidad y acerca de). Todavía no incluye Room ni Paging 3.
 
 ## Stack
 
@@ -78,7 +78,7 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   └─ Inicio: Escuchado recientemente | Recién agregados
        ├─ Edición → pistas
        └─ MiniPlayer → Reproduciendo (Media3) → Cola
-     Buscar (Explorar + resultados) · Biblioteca · Ajustes (en construcción)
+     Buscar (Explorar + resultados) · Biblioteca · Ajustes → Privacidad
 ```
 
 - **Inicio** muestra “Escuchado recientemente” desde el servidor
@@ -203,6 +203,21 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   reproducir o **quitar de la cola**; **Vaciar** pide confirmación. Estado vacío
   con la onda de Zolo. Vive en el `MediaSessionService` mientras el proceso siga
   vivo.
+- **Ajustes** (`SettingsScreen`): tarjetas por sección con la identidad Zolo.
+  **Cuenta** muestra usuario, rol y estado de TOTP, y “Cerrar sesión” con
+  confirmación. **Reproducción** permite activar “Descargar solo por Wi-Fi”
+  (preferencia en DataStore `zolo_settings`; con datos móviles se avisa y no se
+  encola la descarga), indica la calidad “Original (MP3)” y muestra las escuchas
+  pendientes de envío con botón “Reintentar” (`HistoryRepository.flush`).
+  **Almacenamiento** resume descargas (pistas y tamaño, con acceso a Descargas),
+  borrar todas las descargas y la caché de imágenes (memoria y disco de Coil +
+  paleta en memoria), y borrar el historial local de “Escuchado recientemente”
+  sin tocar el servidor; todo con confirmación. **Dispositivos conectados**
+  lista las sesiones activas propias (`GET /v1/me/sessions`), marca “Este
+  dispositivo”, permite revocar una sesión (`DELETE /v1/me/sessions/{id}`) o
+  cerrar todas las demás (`POST /v1/me/sessions/revoke-others`). **Privacidad**
+  abre la política in-app (ruta `settings/privacy`). **Acerca de** muestra
+  versión, servidor y estado del servidor (`GET /v1/ping`) con reintento.
 
 ## Autenticación
 
@@ -257,6 +272,7 @@ android/
 │  │  ├─ LibraryRepository # favoritos y listas
 │  │  ├─ OfflineRepository # índice de descargas y estado para Compose
 │  │  ├─ RecentRepository  # respaldo local de escuchas (DataStore)
+│  │  ├─ SettingsRepository # preferencias locales (Wi-Fi-only)
 │  │  └─ TokenStore      # DataStore
 │  ├─ playback/
 │  │  ├─ PlaybackService      # MediaSessionService + ExoPlayer
@@ -268,7 +284,7 @@ android/
 │  │  ├─ HomeScreen, LoginScreen, PlaceholderScreen, Brand
 │  │  ├─ LibraryScreen, FavoritesScreen, DownloadsScreen, SearchScreen,
 │  │  │  CollectionScreen, ArtistScreen, ReleaseScreen, PlayerScreen,
-│  │  │  QueueScreen, PlaylistScreen
+│  │  │  QueueScreen, PlaylistScreen, SettingsScreen, PrivacyScreen
 │  │  ├─ AddToPlaylistSheet   # favorito + lista desde una pista
 │  │  ├─ Components.kt        # top bar, portada, filas de pista, mini-player
 │  │  └─ viewmodel/           # Hilt ViewModels (home, search, library, playlist…)
@@ -282,6 +298,10 @@ android/
 POST /v1/auth/login
 POST /v1/auth/refresh
 POST /v1/auth/logout
+GET  /v1/ping
+GET  /v1/me/sessions
+DELETE /v1/me/sessions/{id}
+POST /v1/me/sessions/revoke-others
 GET  /v1/artists?limit=50&with_releases=1[&after=...]
 GET  /v1/artists/{id}
 GET  /v1/artists/{id}/popular?limit=5

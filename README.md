@@ -179,6 +179,9 @@ POST   /v1/auth/login
 POST   /v1/auth/refresh
 POST   /v1/auth/logout          (Bearer)
 GET    /v1/me                   (Bearer)
+GET    /v1/me/sessions          (Bearer)
+DELETE /v1/me/sessions/{id}     (Bearer, no la actual)
+POST   /v1/me/sessions/revoke-others (Bearer)
 
 GET    /v1/admin/users          (admin)
 POST   /v1/admin/users          (admin)
