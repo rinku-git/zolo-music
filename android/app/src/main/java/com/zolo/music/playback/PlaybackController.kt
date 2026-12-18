@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -11,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
@@ -188,6 +190,10 @@ class PlaybackController @Inject constructor(
                         controller = connected
                         connected.addListener(listener)
                         refresh(connected)
+                        val shuffleCommand = SessionCommand(COMMAND_SET_SHUFFLE_ORDER, Bundle.EMPTY)
+                        if (!connected.availableSessionCommands.contains(shuffleCommand)) {
+                            Log.w(TAG, "El servicio no expone el comando de orden aleatorio")
+                        }
                         pending?.invoke()
                         pending = null
                     }
@@ -324,10 +330,17 @@ class PlaybackController @Inject constructor(
         val action: () -> Unit = {
             controller?.let { player ->
                 val shuffleEnabled = shuffle ?: player.shuffleModeEnabled
-                player.setMediaItems(items, index, 0L)
                 if (shuffleEnabled) {
-                    player.sendShuffleOrder(items.size, index)
+                    // Se envía antes de setMediaItems: los comandos de cola se encolan en el
+                    // servicio y el orden se aplica cuando la cola ya tiene estas pistas.
+                    player.sendShuffleOrder(
+                        size = items.size,
+                        firstIndex = index,
+                        mediaIds = playable.map { it.recordingId },
+                        waitForPlaylist = true,
+                    )
                 }
+                player.setMediaItems(items, index, 0L)
                 player.shuffleModeEnabled = shuffleEnabled
                 player.prepare()
                 player.play()
@@ -343,12 +356,43 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    /** Aplica en el servicio un orden aleatorio que empieza por [firstIndex]. */
-    private fun MediaController.sendShuffleOrder(size: Int, firstIndex: Int) {
+    /**
+     * Pide al servicio aplicar un orden aleatorio que empieza por [firstIndex].
+     *
+     * Con [waitForPlaylist] el orden se aplica en cuanto la cola tenga [mediaIds] (arranque de
+     * una cola nueva); sin él se aplica sobre la cola actual (activar Aleatorio).
+     */
+    private fun MediaController.sendShuffleOrder(
+        size: Int,
+        firstIndex: Int,
+        mediaIds: List<String>? = null,
+        waitForPlaylist: Boolean = false,
+    ) {
         if (size <= 0) return
         val order = ZoloShuffleOrder.orderFor(size, firstIndex.coerceIn(0, size - 1))
-        val args = Bundle().apply { putIntArray(EXTRA_SHUFFLE_ORDER, order) }
-        sendCustomCommand(SessionCommand(COMMAND_SET_SHUFFLE_ORDER, Bundle.EMPTY), args)
+        val args = Bundle().apply {
+            putIntArray(EXTRA_SHUFFLE_ORDER, order)
+            if (mediaIds != null) putStringArray(EXTRA_SHUFFLE_MEDIA_IDS, mediaIds.toTypedArray())
+            putBoolean(EXTRA_SHUFFLE_WAIT_FOR_PLAYLIST, waitForPlaylist)
+        }
+        val future = sendCustomCommand(
+            SessionCommand(COMMAND_SET_SHUFFLE_ORDER, Bundle.EMPTY),
+            args,
+        )
+        future.addListener(
+            {
+                runCatching { future.get() }
+                    .onSuccess { result ->
+                        if (result.resultCode != SessionResult.RESULT_SUCCESS) {
+                            Log.w(TAG, "No se pudo aplicar el orden aleatorio: ${result.resultCode}")
+                        }
+                    }
+                    .onFailure { error ->
+                        Log.w(TAG, "No se pudo aplicar el orden aleatorio", error)
+                    }
+            },
+            MoreExecutors.directExecutor(),
+        )
     }
 
     fun toggle() {
@@ -511,6 +555,8 @@ private const val MIN_PLAY_MS = 30_000L
 
 /** Origen que se muestra cuando la cola se inició sin un contexto conocido. */
 private const val DEFAULT_SOURCE = "Tu música"
+
+private const val TAG = "ZoloPlayback"
 
 private fun PlaybackTrack.toMediaItem(): MediaItem =
     MediaItem.Builder()
