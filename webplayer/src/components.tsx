@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { normalizeMediaUrl } from './api'
 
-export function Icon({ name, size = 20 }: { name: 'home'|'search'|'library'|'heart'|'play'|'pause'|'next'|'prev'|'shuffle'|'repeat'|'volume'|'queue'|'more'|'chevron'|'logout'; size?: number }) {
+export function Icon({ name, size = 20 }: { name: 'home'|'search'|'library'|'heart'|'play'|'pause'|'next'|'prev'|'shuffle'|'repeat'|'volume'|'queue'|'more'|'chevron'|'album'|'artist'|'trash'|'logout'; size?: number }) {
   const paths: Record<string, ReactNode> = {
     home: <><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V21h13V10.5M9 21v-6h6v6"/></>,
     search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></>,
@@ -14,7 +14,11 @@ export function Icon({ name, size = 20 }: { name: 'home'|'search'|'library'|'hea
     volume: <><path d="M11 5 6 9H2v6h4l5 4Z"/><path d="M15 9c1 1 1.5 2 1.5 3S16 14 15 15M18 6c2 2 3 4 3 6s-1 4-3 6"/></>,
     queue: <><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 16 4 3-4 3Z" fill="currentColor"/></>,
     more: <><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></>,
-    chevron: <path d="m9 18 6-6-6-6"/>, logout: <><path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10"/></>,
+    chevron: <path d="m9 18 6-6-6-6"/>,
+    album: <><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></>,
+    artist: <><circle cx="12" cy="8" r="3.5"/><path d="M5 21c.5-4 3-6.5 7-6.5s6.5 2.5 7 6.5"/></>,
+    trash: <><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></>,
+    logout: <><path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10"/></>,
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }

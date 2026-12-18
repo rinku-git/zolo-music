@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = env.VITE_PROXY_TARGET || 'https://musicapp-api-production.up.railway.app'
   return {
-    base: mode === 'production' ? '/music/' : '/',
+    base: mode === 'production' ? '/' : '/',
     plugins: [react(), tailwindcss()],
     server: {
       port: 5174,
@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
-      outDir: '../internal/webplayer/dist',
+      outDir: 'dist',
       emptyOutDir: true,
     },
   }

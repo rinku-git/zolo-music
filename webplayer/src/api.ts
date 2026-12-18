@@ -7,7 +7,17 @@ interface TokenResponse { access_token: string; refresh_token: string; expires_a
 export interface Artist { id: string; name: string; sort_name?: string; release_count: number; has_art: boolean; image_sha256?: string; art_url?: string; art_url_full?: string }
 export interface Release { id: string; title: string; type: string; year?: number; album_artist?: { id: string; name: string }; track_count: number; has_art: boolean; art_url?: string }
 export interface Track { id: string; title: string; artist: string; artists?: string[]; duration_ms?: number; art_url?: string; release_id?: string }
+export interface RecentTrack { id: string; title: string; artists?: string[]; duration_ms?: number; has_file: boolean; art_url?: string; played_at?: string }
 export interface SearchResult { artists: Artist[]; releases: Release[]; recordings: Track[] }
+export interface ReleaseTrack { id: string; recording_id: string; title: string; artists?: string[]; disc_no?: number; track_no?: number; duration_ms?: number; has_file: boolean }
+export interface ReleaseDetail extends Release { disc_count: number; tracks: ReleaseTrack[]; favorited: boolean }
+export interface ArtistDetail extends Artist { track_count: number; art_url_full?: string; following: boolean; releases: Release[] }
+export interface PopularTrack { recording_id: string; title: string; artists?: string[]; duration_ms?: number; has_file: boolean; release_id?: string; release_title?: string; art_url?: string }
+export interface RecordingDetail { id: string; title: string; duration_ms?: number; genre?: string; artists: { id: string; name: string }[]; appearances: { release_id: string; title: string; type: string; year?: number; album_artist?: { id: string; name: string }; disc_no?: number; track_no?: number }[]; has_file: boolean }
+export interface Playlist { id: string; title: string; description?: string; item_count: number; art_url?: string; created_at?: string; updated_at?: string }
+export interface PlaylistItem { id: string; recording_id: string; position: number; title: string; artists?: string[]; duration_ms?: number; has_file: boolean; art_url?: string }
+export interface PlaylistDetail extends Playlist { items: PlaylistItem[] }
+export interface FollowedArtist { id: string; name: string; sort_name?: string; release_count: number; has_art: boolean; image_sha256?: string; art_url?: string; art_url_full?: string }
 
 export class ApiError extends Error { constructor(message: string, public status: number, public code?: string) { super(message); this.name = 'ApiError' } }
 
@@ -40,11 +50,29 @@ export async function logout() { try { await request('/v1/auth/logout', { method
 export const api = {
   artists: (limit = 20) => request<{ artists: Artist[] }>(`/v1/artists?limit=${limit}&with_releases=1`),
   releases: (limit = 20, sort = 'newest') => request<{ releases: Release[] }>(`/v1/releases?limit=${limit}&sort=${sort}`),
+  artist: (id: string) => request<ArtistDetail>(`/v1/artists/${id}`),
+  artistPopular: (id: string, limit = 10) => request<{ tracks: PopularTrack[] }>(`/v1/artists/${id}/popular?limit=${limit}`),
+  followArtist: (id: string) => request<void>(`/v1/artists/${id}/follow`, { method: 'PUT' }),
+  unfollowArtist: (id: string) => request<void>(`/v1/artists/${id}/follow`, { method: 'DELETE' }),
+  release: (id: string) => request<ReleaseDetail>(`/v1/releases/${id}`),
+  addReleaseFavorite: (id: string) => request<void>(`/v1/releases/${id}/favorite`, { method: 'PUT' }),
+  removeReleaseFavorite: (id: string) => request<void>(`/v1/releases/${id}/favorite`, { method: 'DELETE' }),
   search: (q: string, limit = 30) => request<SearchResult>(`/v1/search?q=${encodeURIComponent(q)}&limit=${limit}`),
-  favorites: () => request<{ recordings: Track[] }>('/v1/favorites'),
+  favorites: () => request<{ favorites: Track[] }>('/v1/favorites'),
   favoriteReleases: () => request<{ releases: Release[] }>('/v1/favorites/releases'),
+  recording: (id: string) => request<RecordingDetail>(`/v1/recordings/${id}`),
+  playlists: () => request<{ playlists: Playlist[] }>('/v1/playlists'),
+  playlist: (id: string) => request<PlaylistDetail>(`/v1/playlists/${id}`),
+  updatePlaylist: (id: string, patch: { title?: string; description?: string }) => request<Playlist>(`/v1/playlists/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deletePlaylist: (id: string) => request<void>(`/v1/playlists/${id}`, { method: 'DELETE' }),
+  removePlaylistItem: (playlistId: string, itemId: string) => request<void>(`/v1/playlists/${playlistId}/items/${itemId}`, { method: 'DELETE' }),
+  followedArtists: () => request<{ artists: FollowedArtist[] }>('/v1/library/artists'),
+  createPlaylist: (title: string) => request<Playlist>('/v1/playlists', { method: 'POST', body: JSON.stringify({ title }) }),
+  addPlaylistItem: (playlistId: string, recordingId: string) => request<{ id: string }>(`/v1/playlists/${playlistId}/items`, { method: 'POST', body: JSON.stringify({ recording_id: recordingId }) }),
   addFavorite: (id: string) => request<void>(`/v1/favorites/${id}`, { method: 'PUT' }),
   removeFavorite: (id: string) => request<void>(`/v1/favorites/${id}`, { method: 'DELETE' }),
-  recent: (limit = 12) => request<{ recordings: Track[] }>(`/v1/history/recent?limit=${limit}`),
+  recent: (limit = 12) => request<{ tracks: RecentTrack[] }>(`/v1/history/recent?limit=${limit}`),
+  recordPlay: (events: Array<{ recording_id: string; played_at: string; ms_played: number; completed: boolean; client_event_id: string }>) =>
+    request<{ accepted: number }>('/v1/history/plays', { method: 'POST', body: JSON.stringify({ events }) }),
   playback: (id: string) => request<{ url: string }>(`/v1/recordings/${id}/playback`),
 }
