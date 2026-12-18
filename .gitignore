@@ -30,6 +30,11 @@ web/node_modules/
 web/dist/
 web/.vite/
 
+# Web player
+webplayer/node_modules/
+webplayer/dist/
+webplayer/.vite/
+
 # Roku
 roku/out/
 .roku-deploy-staging/

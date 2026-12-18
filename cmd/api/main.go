@@ -22,6 +22,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/library"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
 	"github.com/fredyaranmx/musicapp/internal/storage"
+	"github.com/fredyaranmx/musicapp/internal/webplayer"
 	"github.com/fredyaranmx/musicapp/internal/webui"
 )
 
@@ -70,6 +71,7 @@ func main() {
 			Admin:     admin.New(pool),
 			Reconcile: reconcile.New(pool),
 			WebUI:     webui.New(cfg.B2Endpoint),
+			WebPlayer: webplayer.New(cfg.B2Endpoint),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
