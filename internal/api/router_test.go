@@ -18,6 +18,22 @@ func newHandler() http.Handler {
 	return api.New(api.Options{Config: config.Load(), Logger: log})
 }
 
+func TestCORSAllowsLocalWebPlayer(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := config.Load()
+	h := api.New(api.Options{Config: cfg, Logger: log})
+
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodOptions, "/v1/history/recent", nil)
+	req.Header.Set("Origin", "http://localhost:5174")
+	req.Header.Set("Access-Control-Request-Method", "GET")
+	h.ServeHTTP(rr, req)
+
+	if rr.Header().Get("Access-Control-Allow-Origin") != "http://localhost:5174" {
+		t.Fatalf("CORS local player: origin header = %q", rr.Header().Get("Access-Control-Allow-Origin"))
+	}
+}
+
 func TestAdminPanelMounted(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := api.New(api.Options{Config: config.Load(), Logger: log, WebUI: webui.New()})
