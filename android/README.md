@@ -165,11 +165,16 @@ Login (usuario/contraseña, TOTP si la cuenta lo exige)
   repetir todo → repetir una). Debajo de los controles, a la derecha, el icono
   de **cola**. Estados vacíos y de error con estilo Zolo.
 - **Shuffle del reproductor** alterna el orden aleatorio sobre la cola actual sin
-  cortar la pista; el botón está desactivado con menos de dos pistas. El aleatorio
-  del álbum usa ese mismo modo de Media3, así que su botón se enciende en dorado
-  mientras la cola actual sea esa edición con aleatorio activo. La cola muestra el
-  orden de reproducción y marca “Aleatorio” (y el modo de repetición) en la
-  cabecera.
+  cortar la pista; al activarlo se rebaraja el resto empezando por la pista actual
+  (que queda primera en la cola) y el botón está desactivado con menos de dos
+  pistas. El orden aleatorio es propio (`ZoloShuffleOrder`): la pista inicial
+  siempre queda en la primera posición y el resto se mezcla; se aplica al
+  ExoPlayer del servicio con el comando de sesión `SET_SHUFFLE_ORDER`. Así, el
+  aleatorio de álbum/colección/artista/favoritos arranca en una pista al azar que
+  queda arriba de la cola, sin pistas atenuadas encima; tocar una pista o
+  “Reproducir todo” conserva el aleatorio si estaba activo (con la pista tocada
+  arriba) y lo apaga si no. La cola muestra el orden de reproducción y marca
+  “Aleatorio” (y el modo de repetición) en la cabecera.
 - El mini-player ocupa todo el ancho sin esquinas redondeadas y queda pegado a
   la barra inferior; su barra de progreso dorada hace de división entre ambos.
   Incluye portada, título/artista, play/pausa, siguiente y toque para abrir el

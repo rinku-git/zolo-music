@@ -3,12 +3,14 @@ package com.zolo.music.playback
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
@@ -299,12 +301,15 @@ class PlaybackController @Inject constructor(
 
     /**
      * Reproduce pistas sueltas (búsqueda, descargas, edición) desde [startIndex].
-     * Con [shuffle] Media3 genera el orden aleatorio y mantiene la pista inicial primero.
+     *
+     * [shuffle] `true` activa Aleatorio; `null` conserva el estado actual del reproductor.
+     * Con Aleatorio activo la pista inicial ([startIndex]) queda siempre primera en la cola;
+     * el resto se ordena de forma aleatoria.
      */
     fun playTracks(
         tracks: List<PlaybackTrack>,
         startIndex: Int,
-        shuffle: Boolean = false,
+        shuffle: Boolean? = null,
         source: String? = null,
     ) {
         val playable = tracks.filter { it.recordingId.isNotBlank() }
@@ -318,8 +323,12 @@ class PlaybackController @Inject constructor(
 
         val action: () -> Unit = {
             controller?.let { player ->
-                player.shuffleModeEnabled = shuffle
+                val shuffleEnabled = shuffle ?: player.shuffleModeEnabled
                 player.setMediaItems(items, index, 0L)
+                if (shuffleEnabled) {
+                    player.sendShuffleOrder(items.size, index)
+                }
+                player.shuffleModeEnabled = shuffleEnabled
                 player.prepare()
                 player.play()
             }
@@ -332,6 +341,14 @@ class PlaybackController @Inject constructor(
         } else {
             action()
         }
+    }
+
+    /** Aplica en el servicio un orden aleatorio que empieza por [firstIndex]. */
+    private fun MediaController.sendShuffleOrder(size: Int, firstIndex: Int) {
+        if (size <= 0) return
+        val order = ZoloShuffleOrder.orderFor(size, firstIndex.coerceIn(0, size - 1))
+        val args = Bundle().apply { putIntArray(EXTRA_SHUFFLE_ORDER, order) }
+        sendCustomCommand(SessionCommand(COMMAND_SET_SHUFFLE_ORDER, Bundle.EMPTY), args)
     }
 
     fun toggle() {
@@ -359,9 +376,17 @@ class PlaybackController @Inject constructor(
         controller?.seekTo(positionMs)
     }
 
-    /** Activa o desactiva el orden aleatorio manteniendo la cola actual. */
+    /**
+     * Activa o desactiva el orden aleatorio manteniendo la cola actual. Al activarlo se
+     * rebaraja el resto empezando por la pista que está sonando.
+     */
     fun setShuffleEnabled(enabled: Boolean) {
-        controller?.shuffleModeEnabled = enabled
+        val player = controller ?: return
+        if (player.shuffleModeEnabled == enabled) return
+        if (enabled) {
+            player.sendShuffleOrder(player.mediaItemCount, player.currentMediaItemIndex)
+        }
+        player.shuffleModeEnabled = enabled
     }
 
     /** Cicla repetir: apagado → repetir todo → repetir una → apagado. */
