@@ -30,24 +30,6 @@ web/node_modules/
 web/dist/
 web/.vite/
 
-# Web player
-webplayer/node_modules/
-webplayer/dist/
-webplayer/.vite/
-
-# Roku
-roku/out/
-.roku-deploy-staging/
-
-# Android
-android/.gradle/
-android/.kotlin/
-android/build/
-android/app/build/
-android/local.properties
-android/.idea/
-android/captures/
-
 # IDE / SO
 .idea/
 .vscode/

@@ -1,5 +1,5 @@
 // Package catalog expone las consultas de lectura del catálogo: artistas,
-// ediciones, grabaciones y búsqueda. Es la base del cliente Android.
+// ediciones, grabaciones y búsqueda.
 package catalog
 
 import (

@@ -42,7 +42,7 @@ func Load() Config {
 		Env:           getenv("MUSICAPP_ENV", "development"),
 		HTTPAddr:      getenv("MUSICAPP_HTTP_ADDR", defaultHTTPAddr()),
 		PublicBaseURL: getenv("MUSICAPP_PUBLIC_BASE_URL", "http://localhost:8080"),
-		CORSOrigins:   csvEnv("MUSICAPP_CORS_ORIGINS", []string{"http://localhost:5173", "http://localhost:5174"}),
+		CORSOrigins:   csvEnv("MUSICAPP_CORS_ORIGINS", []string{"http://localhost:5173"}),
 
 		DatabaseURL: getenv("MUSICAPP_DATABASE_URL",
 			"postgres://musicapp:musicapp@localhost:5432/musicapp?sslmode=disable"),

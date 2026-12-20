@@ -18,19 +18,20 @@ func newHandler() http.Handler {
 	return api.New(api.Options{Config: config.Load(), Logger: log})
 }
 
-func TestCORSAllowsLocalWebPlayer(t *testing.T) {
+func TestCORSAllowsAdminPanel(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfg := config.Load()
+	cfg.CORSOrigins = []string{"http://localhost:5173"}
 	h := api.New(api.Options{Config: cfg, Logger: log})
 
 	rr := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodOptions, "/v1/history/recent", nil)
-	req.Header.Set("Origin", "http://localhost:5174")
-	req.Header.Set("Access-Control-Request-Method", "GET")
+	req := httptest.NewRequest(http.MethodOptions, "/v1/auth/login", nil)
+	req.Header.Set("Origin", "http://localhost:5173")
+	req.Header.Set("Access-Control-Request-Method", "POST")
 	h.ServeHTTP(rr, req)
 
-	if rr.Header().Get("Access-Control-Allow-Origin") != "http://localhost:5174" {
-		t.Fatalf("CORS local player: origin header = %q", rr.Header().Get("Access-Control-Allow-Origin"))
+	if rr.Header().Get("Access-Control-Allow-Origin") != "http://localhost:5173" {
+		t.Fatalf("CORS admin panel: origin header = %q", rr.Header().Get("Access-Control-Allow-Origin"))
 	}
 }
 

@@ -4,7 +4,6 @@ App de streaming de música **personal**: música pura, sin algoritmos invasivos
 
 - **Backend**: Go + PostgreSQL
 - **Panel admin**: React
-- **Cliente**: Android (Kotlin + Media3) y Roku (Zolo, BrightScript/SceneGraph)
 - **Almacenamiento**: Backblaze B2 detrás de Cloudflare
 
 El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
@@ -18,10 +17,6 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 | M0 — auditoría de metadatos | ✅ |
 | M1 — backend (DB, auth, B2, ingesta) | ✅ validado en local y en staging (Railway) |
 | M2 — sync + normalización + admin | ✅ sync, catálogo, reconciliación, API admin, panel React, subida a B2 e imágenes de artista |
-| Cliente Roku — Zolo | 🟡 MVP implementado; falta probar en hardware |
-| Cliente Android — Zolo | 🟡 MVP de streaming en `android/`; falta validar en dispositivo |
-| M3 — Android MVP | 🟡 login, biblioteca paginada, búsqueda, cola, favoritos y listas; falta validar en dispositivo |
-| M4 — offline + pulido | 🟡 offline y rediseño de inicio (dos rieles, mini player y navegación inferior) implementados; faltan métricas y validar en dispositivo |
 
 ### M1 disponible
 
@@ -39,8 +34,6 @@ El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
 - Go 1.26+
 - PostgreSQL 17 (o Docker para levantar Postgres + MinIO)
 - Node 20+ (panel admin)
-- Android Studio (cliente Android, más adelante)
-- Roku con modo desarrollador y Node 20+ (cliente Zolo; ver [`roku/README.md`](roku/README.md))
 
 ---
 
@@ -140,35 +133,6 @@ directo a B2 desde el navegador. Por defecto usa `MUSICAPP_CORS_ORIGINS` más
 `MUSICAPP_PUBLIC_BASE_URL`; los orígenes siempre deben incluir el del panel (el
 mismo de la API si está embebido).
 
-### Cliente Roku Zolo
-
-El canal vive en [`roku/`](roku/README.md) y consume la misma API con
-`art_url` y `playback.url` firmadas. Es un MVP de streaming: login, artistas,
-ediciones, pistas y reproducción; sin offline, búsqueda ni cola persistente.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\roku\tools\package.ps1
-```
-
-El comando valida con BrighterScript y genera `roku/out/zolo-roku.zip` para
-sideload. El logo fuente es `logo.png`; las imágenes de marca se regeneran con
-`roku/tools/make-images.ps1`.
-
-### Cliente Android Zolo
-
-El MVP vive en [`android/`](android/README.md): Compose + Material 3, Hilt,
-Retrofit, Media3 y Coil. Compila con JDK 17 y Android SDK 35:
-
-```powershell
-cd android
-.\gradlew.bat :app:assembleDebug
-```
-
-Por defecto usa staging; `-PzoloApiBaseUrl=http://10.0.2.2:8080/` apunta al
-backend local. Incluye login con TOTP condicional, artistas/ediciones paginados,
-búsqueda, cola reproducible, detalle de edición, reproducción en background y
-renovación de URLs firmadas.
-
 ### API
 
 ```
@@ -245,8 +209,8 @@ POST   /v1/history/plays                       (Bearer, lote idempotente)
 GET    /v1/history/recent?limit=               (Bearer)
 
 Los artistas y ediciones incluyen `art_url`, una URL firmada de B2 (TTL 60
-min) para clientes que no pueden mandar `Authorization` a un nodo de imagen
-(Roku, TV). Los endpoints `/art` siguen existiendo: el de artista sirve la
+min) para consumidores que no pueden mandar `Authorization` a un nodo de imagen.
+Los endpoints `/art` siguen existiendo: el de artista sirve la
 imagen con caché inmutable y el de edición redirige a B2.
 
 `/v1/releases` ordena por título por defecto; `sort=newest` devuelve primero las
@@ -481,9 +445,11 @@ internal/
   migrations/ SQL embebido
   storage/    B2/MinIO: presign, multipart, claves
   testutil/   constructores de fixtures
+  webui/      panel React embebido (dist generado por web/)
 pkg/
   manifest/   tipos compartidos CLI <-> API
   normalize/  reglas de normalización
+web/          panel admin (React + Vite)
 testdata/mp3/ fixtures generados
 docs/PLAN.md  diseño completo
 docs/PRIVACIDAD.md  borrador de política de privacidad

@@ -67,8 +67,6 @@ type Options struct {
 	Reconcile *reconcile.Service
 	// WebUI sirve el panel React en /admin. Si es nil se omite.
 	WebUI http.Handler
-	// WebPlayer sirve el reproductor independiente en /music. Si es nil se omite.
-	WebPlayer http.Handler
 }
 
 type server struct {
@@ -189,10 +187,6 @@ func (s *server) routes() http.Handler {
 	if s.opts.WebUI != nil {
 		// chi entrega la ruta completa; el handler trabaja relativo a /admin.
 		r.Mount("/admin", http.StripPrefix("/admin", s.opts.WebUI))
-	}
-	if s.opts.WebPlayer != nil {
-		// El reproductor comparte el mismo origen/API, pero vive en una ruta separada.
-		r.Mount("/music", http.StripPrefix("/music", s.opts.WebPlayer))
 	}
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {

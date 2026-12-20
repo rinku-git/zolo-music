@@ -22,7 +22,7 @@ const (
 )
 
 // playbackTicket es una URL firmada para que clientes sin cabeceras HTTP
-// (por ejemplo el nodo Audio de Roku) reproduzcan un MP3 directo desde B2.
+// reproduzcan un MP3 directo desde B2.
 type playbackTicket struct {
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -42,7 +42,7 @@ func (s *server) catalogReady(w http.ResponseWriter) bool {
 }
 
 // attachArtistArts firma las miniaturas con una URL directa para clientes que
-// no pueden enviar Authorization al nodo Image (Roku, TV, etc.).
+// no pueden enviar Authorization al nodo Image.
 func (s *server) attachArtistArts(ctx context.Context, artists []catalog.Artist) {
 	if s.opts.Storage == nil {
 		return
@@ -282,7 +282,7 @@ func (s *server) downloadRecording(w http.ResponseWriter, r *http.Request) {
 }
 
 // recordingPlayback devuelve la URL firmada en JSON, sin redirección, para
-// reproductores que no pueden mandar Authorization al CDN (Roku, TV, etc.).
+// reproductores que no pueden mandar Authorization al CDN.
 func (s *server) recordingPlayback(w http.ResponseWriter, r *http.Request) {
 	if !s.catalogReady(w) {
 		return

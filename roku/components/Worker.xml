@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<component name="Worker" extends="Task">
-  <interface>
-    <field id="job" type="assocarray" />
-    <field id="result" type="assocarray" />
-  </interface>
-  <script type="text/brightscript" uri="Worker.brs" />
-</component>

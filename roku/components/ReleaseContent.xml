@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<component name="ReleaseContent" extends="ContentNode">
-  <interface>
-    <field id="releaseId" type="string" />
-    <field id="releaseTitle" type="string" />
-    <field id="releaseMeta" type="string" />
-    <field id="coverUrl" type="string" />
-  </interface>
-</component>

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<component name="ArtistContent" extends="ContentNode">
-  <interface>
-    <field id="artistId" type="string" />
-    <field id="artistName" type="string" />
-    <field id="artUrl" type="string" />
-    <field id="releaseCount" type="integer" />
-  </interface>
-</component>
