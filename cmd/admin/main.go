@@ -40,6 +40,7 @@ func main() {
 	if err := cfg.Validate(); err != nil {
 		fatal(err)
 	}
+	auth.SetArgon2Concurrency(cfg.EffectiveArgon2Concurrency())
 
 	switch os.Args[1] {
 	case "migrate":
@@ -112,7 +113,7 @@ func runCreateUser(ctx context.Context, cfg config.Config, args []string) {
 		fatal(fmt.Errorf("falta --username"))
 	}
 
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.OpenConfig(ctx, cfg)
 	if err != nil {
 		fatal(err)
 	}
@@ -136,7 +137,7 @@ func runCreateUser(ctx context.Context, cfg config.Config, args []string) {
 }
 
 func runListUsers(ctx context.Context, cfg config.Config) {
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.OpenConfig(ctx, cfg)
 	if err != nil {
 		fatal(err)
 	}
@@ -223,7 +224,7 @@ func runSetDisabled(ctx context.Context, cfg config.Config, command string, args
 }
 
 func runReconcile(ctx context.Context, cfg config.Config) {
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.OpenConfig(ctx, cfg)
 	if err != nil {
 		fatal(err)
 	}
@@ -287,7 +288,7 @@ func cleanOrigins(origins []string) []string {
 }
 
 func adminService(ctx context.Context, cfg config.Config) (*pgxpool.Pool, *db.AuthStore, *auth.Service) {
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.OpenConfig(ctx, cfg)
 	if err != nil {
 		fatal(err)
 	}

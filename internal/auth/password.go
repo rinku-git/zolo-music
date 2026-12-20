@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -25,13 +26,48 @@ const (
 // ErrPasswordHash inválido o corrupto.
 var ErrPasswordHash = errors.New("hash de contraseña inválido")
 
+// argonSlots acota los hashes Argon2id simultáneos de la réplica. Cada hash
+// reserva 64 MiB; sin este límite N logins concurrentes agotan la RAM.
+var (
+	argonMu         sync.RWMutex
+	argonConcurrent = 2
+	argonSlots      = make(chan struct{}, argonConcurrent)
+)
+
+// SetArgon2Concurrency configura cuántos Argon2id pueden ejecutarse a la vez.
+// Debe llamarse al arrancar; valores <= 0 restauran el valor por defecto.
+func SetArgon2Concurrency(n int) {
+	if n <= 0 {
+		n = 2
+	}
+	argonMu.Lock()
+	defer argonMu.Unlock()
+	if n == cap(argonSlots) {
+		return
+	}
+	argonConcurrent = n
+	argonSlots = make(chan struct{}, n)
+}
+
+func withArgonSlot(fn func()) {
+	argonMu.RLock()
+	slots := argonSlots
+	argonMu.RUnlock()
+	slots <- struct{}{}
+	defer func() { <-slots }()
+	fn()
+}
+
 // HashPassword produce un hash Argon2id en formato PHC.
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, argonSaltLength)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(password), salt, argonIterations, argonMemory, argonParallelism, argonKeyLength)
+	var key []byte
+	withArgonSlot(func() {
+		key = argon2.IDKey([]byte(password), salt, argonIterations, argonMemory, argonParallelism, argonKeyLength)
+	})
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version,
 		argonMemory,
@@ -48,7 +84,10 @@ func VerifyPassword(encoded, password string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	actual := argon2.IDKey([]byte(password), salt, params.iterations, params.memory, params.parallelism, uint32(len(expected)))
+	var actual []byte
+	withArgonSlot(func() {
+		actual = argon2.IDKey([]byte(password), salt, params.iterations, params.memory, params.parallelism, uint32(len(expected)))
+	})
 	return subtle.ConstantTimeCompare(actual, expected) == 1, nil
 }
 

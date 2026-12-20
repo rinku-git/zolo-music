@@ -67,7 +67,16 @@ type PlaylistDetail struct {
 // Favorites devuelve las grabaciones favoritas del usuario, de la más reciente
 // a la más antigua.
 func (s *Service) Favorites(ctx context.Context, userID string) ([]Recording, error) {
-	rows, err := s.pool.Query(ctx, `
+	return s.favorites(ctx, userID, 0, 0)
+}
+
+// FavoritesPage devuelve una página de favoritos usando LIMIT/OFFSET.
+func (s *Service) FavoritesPage(ctx context.Context, userID string, limit, offset int) ([]Recording, error) {
+	return s.favorites(ctx, userID, limit, offset)
+}
+
+func (s *Service) favorites(ctx context.Context, userID string, limit, offset int) ([]Recording, error) {
+	query := `
 		SELECT rec.id, rec.title, rec.duration_ms,
 			COALESCE(array_agg(DISTINCT ar.name) FILTER (WHERE ar.name IS NOT NULL), '{}'),
 			EXISTS (
@@ -81,7 +90,13 @@ func (s *Service) Favorites(ctx context.Context, userID string) ([]Recording, er
 		LEFT JOIN artists ar ON ar.id = ra.artist_id
 		WHERE f.user_id = $1
 		GROUP BY rec.id, f.created_at
-		ORDER BY f.created_at DESC`, userID)
+		ORDER BY f.created_at DESC, rec.id`
+	args := []any{userID}
+	if limit > 0 {
+		query += ` LIMIT $2 OFFSET $3`
+		args = append(args, limit, offset)
+	}
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +147,16 @@ func (s *Service) RemoveFavorite(ctx context.Context, userID, recordingID string
 
 // Playlists lista las listas del usuario, primero las actualizadas más recientemente.
 func (s *Service) Playlists(ctx context.Context, userID string) ([]Playlist, error) {
-	rows, err := s.pool.Query(ctx, `
+	return s.playlists(ctx, userID, 0, 0)
+}
+
+// PlaylistsPage devuelve una página de listas usando LIMIT/OFFSET.
+func (s *Service) PlaylistsPage(ctx context.Context, userID string, limit, offset int) ([]Playlist, error) {
+	return s.playlists(ctx, userID, limit, offset)
+}
+
+func (s *Service) playlists(ctx context.Context, userID string, limit, offset int) ([]Playlist, error) {
+	query := `
 		SELECT p.id, p.title, COALESCE(p.description, ''),
 			(SELECT count(*) FROM playlist_items pi WHERE pi.playlist_id = p.id),
 			p.created_at, p.updated_at,
@@ -146,7 +170,13 @@ func (s *Service) Playlists(ctx context.Context, userID string) ([]Playlist, err
 			)
 		FROM playlists p
 		WHERE p.owner_id = $1
-		ORDER BY p.updated_at DESC, p.title`, userID)
+		ORDER BY p.updated_at DESC, p.title, p.id`
+	args := []any{userID}
+	if limit > 0 {
+		query += ` LIMIT $2 OFFSET $3`
+		args = append(args, limit, offset)
+	}
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

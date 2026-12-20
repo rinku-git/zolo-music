@@ -23,7 +23,7 @@ func (s *server) ingestCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req ingestCheckRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	if len(req.Hashes) == 0 {
@@ -81,7 +81,7 @@ func (s *server) ingestPresign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req ingestPresignRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	if !storage.ValidSHA(req.SHA256) {
@@ -165,12 +165,13 @@ type ingestCompleteRequest struct {
 }
 
 func (s *server) ingestComplete(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if s.opts.Ingest == nil || s.opts.Storage == nil {
 		writeProblem(w, http.StatusServiceUnavailable, "ingest_unavailable", "ingesta no configurada")
 		return
 	}
 	var req ingestCompleteRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	if !storage.ValidSHA(req.Track.SHA256) {

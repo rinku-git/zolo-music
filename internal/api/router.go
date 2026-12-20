@@ -4,18 +4,24 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/pprof"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/fredyaranmx/musicapp/internal/admin"
 	"github.com/fredyaranmx/musicapp/internal/auth"
@@ -24,6 +30,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/history"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/library"
+	"github.com/fredyaranmx/musicapp/internal/metrics"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
 	"github.com/fredyaranmx/musicapp/internal/storage"
 )
@@ -65,6 +72,10 @@ type Options struct {
 	History   *history.Service
 	Admin     *admin.Service
 	Reconcile *reconcile.Service
+	// Redis habilita el rate limit distribuido. Si es nil se usa memoria.
+	Redis *redis.Client
+	// Metrics permite compartir el registro Prometheus con el proceso main.
+	Metrics *metrics.Metrics
 	// WebUI sirve el panel React en /admin. Si es nil se omite.
 	WebUI http.Handler
 }
@@ -72,7 +83,23 @@ type Options struct {
 type server struct {
 	opts    Options
 	log     *slog.Logger
-	limiter *loginLimiter
+	limiter *limiter
+	metrics *metrics.Metrics
+
+	trustedProxies []*net.IPNet
+
+	readyMu sync.Mutex
+	ready   map[string]readyState
+
+	statsMu    sync.Mutex
+	statsCache admin.Stats
+	statsAt    time.Time
+	statsValid bool
+}
+
+type readyState struct {
+	ok      bool
+	checked time.Time
 }
 
 // New construye el handler HTTP completo.
@@ -80,23 +107,39 @@ func New(opts Options) http.Handler {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	s := &server{
-		opts:    opts,
-		log:     opts.Logger,
-		limiter: newLoginLimiter(),
+	if opts.Metrics == nil && opts.Config.MetricsEnabled {
+		opts.Metrics = metrics.New(nil)
 	}
-	return s.routes()
+	s := &server{
+		opts:           opts,
+		log:            opts.Logger,
+		limiter:        newLimiter(opts.Redis, "", opts.Metrics),
+		metrics:        opts.Metrics,
+		trustedProxies: parseTrustedProxies(opts.Config.TrustedProxies),
+		ready:          map[string]readyState{},
+	}
+	handler := s.routes()
+	if opts.Config.PprofEnabled {
+		handler = s.withPprof(handler)
+	}
+	return handler
 }
 
 func (s *server) routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(s.requestID)
+	if s.metrics != nil {
+		r.Use(s.instrument)
+	}
 	r.Use(s.recoverer)
 	r.Use(s.cors)
 	r.Use(s.requestLogger)
 
 	r.Get("/healthz", s.healthz)
 	r.Get("/readyz", s.readyz)
+	if s.metrics != nil {
+		r.Handle("/metrics", s.guardToken(s.metrics.Handler(), s.opts.Config.MetricsToken))
+	}
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/ping", s.ping)
@@ -198,6 +241,52 @@ func (s *server) routes() http.Handler {
 	return r
 }
 
+func (s *server) withPprof(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/debug/pprof/", pprof.Index)
+	mux.HandleFunc("/debug/pprof", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/debug/pprof/", http.StatusMovedPermanently)
+	})
+	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	protected := s.guardToken(mux, s.opts.Config.PprofToken)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/debug/pprof") {
+			protected.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// guardToken protege handlers internos con un token si está configurado.
+// Acepta Authorization: Bearer <token>, X-Metrics-Token o ?token=.
+func (s *server) guardToken(next http.Handler, token string) http.Handler {
+	if token == "" {
+		return next
+	}
+	want := []byte(token)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := strings.TrimSpace(r.Header.Get("X-Metrics-Token"))
+		if got == "" {
+			if raw, ok := bearerToken(r); ok {
+				got = raw
+			}
+		}
+		if got == "" {
+			got = strings.TrimSpace(r.URL.Query().Get("token"))
+		}
+		if subtle.ConstantTimeCompare([]byte(got), want) != 1 {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="musicapp"`)
+			writeProblem(w, http.StatusUnauthorized, "unauthorized", "token requerido")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 }
@@ -207,23 +296,19 @@ func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 	ready := true
 
 	if s.opts.DB != nil {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-		defer cancel()
-		if err := s.opts.DB.Ping(ctx); err != nil {
+		if s.cachedReady("postgres", func(ctx context.Context) error { return s.opts.DB.Ping(ctx) }) {
+			checks["postgres"] = "ok"
+		} else {
 			checks["postgres"] = "error"
 			ready = false
-		} else {
-			checks["postgres"] = "ok"
 		}
 	}
 	if s.opts.Storage != nil {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-		defer cancel()
-		if err := s.opts.Storage.Ready(ctx); err != nil {
+		if s.cachedReady("storage", func(ctx context.Context) error { return s.opts.Storage.Ready(ctx) }) {
+			checks["storage"] = "ok"
+		} else {
 			checks["storage"] = "error"
 			ready = false
-		} else {
-			checks["storage"] = "ok"
 		}
 	}
 	if !ready {
@@ -235,6 +320,32 @@ func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ready", "env": s.opts.Config.Env, "version": appVersion, "checks": checks,
 	})
+}
+
+// cachedReady cachea el resultado de una comprobación para que /readyz no
+// golpee B2 o PostgreSQL con cada scrape. El lock también coalesce ráfagas.
+func (s *server) cachedReady(name string, check func(context.Context) error) bool {
+	ttl := s.opts.Config.EffectiveReadyCacheTTL()
+	if ttl <= 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		return check(ctx) == nil
+	}
+	s.readyMu.Lock()
+	defer s.readyMu.Unlock()
+	now := time.Now()
+	if st, ok := s.ready[name]; ok && now.Sub(st.checked) < ttl {
+		return st.ok
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	err := check(ctx)
+	cancel()
+	ok := err == nil
+	if s.ready == nil {
+		s.ready = map[string]readyState{}
+	}
+	s.ready[name] = readyState{ok: ok, checked: now}
+	return ok
 }
 
 func (s *server) ping(w http.ResponseWriter, r *http.Request) {
@@ -269,6 +380,26 @@ func (s *server) requestID(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Request-ID", id)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxRequestID, id)))
+	})
+}
+
+func (s *server) instrument(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		s.metrics.HTTPInFlight.Inc()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		defer func() {
+			s.metrics.HTTPInFlight.Dec()
+		}()
+		next.ServeHTTP(rec, r)
+		route := "unmatched"
+		if rctx := chi.RouteContext(r.Context()); rctx != nil {
+			if pattern := rctx.RoutePattern(); pattern != "" {
+				route = pattern
+			}
+		}
+		s.metrics.HTTPRequests.WithLabelValues(r.Method, route, strconv.Itoa(rec.status)).Inc()
+		s.metrics.HTTPDuration.WithLabelValues(r.Method, route).Observe(time.Since(start).Seconds())
 	})
 }
 
@@ -307,6 +438,9 @@ func (s *server) cors(next http.Handler) http.Handler {
 }
 
 func (s *server) requestLogger(next http.Handler) http.Handler {
+	if s.opts.Config.AccessLogDisabled {
+		return next
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
@@ -318,7 +452,7 @@ func (s *server) requestLogger(next http.Handler) http.Handler {
 			"status", rec.status,
 			"duration_ms", time.Since(start).Milliseconds(),
 			"request_id", id,
-			"ip", clientIP(r),
+			"ip", s.clientIP(r),
 		)
 	})
 }
@@ -339,6 +473,11 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 		if err != nil {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="musicapp"`)
 			writeProblem(w, http.StatusUnauthorized, "invalid_token", "token inválido o expirado")
+			return
+		}
+		if !s.opts.Auth.ValidateSession(r.Context(), claims.SessionID, claims.Subject) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="musicapp"`)
+			writeProblem(w, http.StatusUnauthorized, "invalid_token", "sesión revocada o expirada")
 			return
 		}
 		user, err := s.opts.Auth.User(r.Context(), claims.Subject)
@@ -384,21 +523,75 @@ func bearerToken(r *http.Request) (string, bool) {
 	return token, token != ""
 }
 
-func clientIP(r *http.Request) string {
-	if ip := strings.TrimSpace(r.Header.Get("Fly-Client-IP")); ip != "" {
-		return ip
-	}
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if first, _, ok := strings.Cut(xff, ","); ok {
-			return strings.TrimSpace(first)
+func parseTrustedProxies(entries []string) []*net.IPNet {
+	var out []*net.IPNet
+	for _, raw := range entries {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
 		}
-		return strings.TrimSpace(xff)
+		if strings.Contains(raw, "/") {
+			_, network, err := net.ParseCIDR(raw)
+			if err == nil {
+				out = append(out, network)
+			}
+			continue
+		}
+		ip := net.ParseIP(raw)
+		if ip == nil {
+			continue
+		}
+		if v4 := ip.To4(); v4 != nil {
+			out = append(out, &net.IPNet{IP: v4, Mask: net.CIDRMask(32, 32)})
+		} else {
+			out = append(out, &net.IPNet{IP: ip, Mask: net.CIDRMask(128, 128)})
+		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
+	return out
+}
+
+func (s *server) isTrustedProxy(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	for _, network := range s.trustedProxies {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// clientIP resuelve la IP del cliente. Solo acepta cabeceras de proxy si la
+// conexión viene de una IP/CIDR configurada en MUSICAPP_TRUSTED_PROXIES.
+func (s *server) clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err != nil {
+		host = strings.TrimSpace(r.RemoteAddr)
+	}
+	remote := net.ParseIP(host)
+	if !s.isTrustedProxy(remote) {
 		return host
 	}
-	return r.RemoteAddr
+	if raw := strings.TrimSpace(r.Header.Get("Fly-Client-IP")); raw != "" {
+		if ip := net.ParseIP(raw); ip != nil {
+			return ip.String()
+		}
+	}
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		parts := strings.Split(xff, ",")
+		for i := len(parts) - 1; i >= 0; i-- {
+			ip := net.ParseIP(strings.TrimSpace(parts[i]))
+			if ip == nil {
+				continue
+			}
+			if s.isTrustedProxy(ip) {
+				continue
+			}
+			return ip.String()
+		}
+	}
+	return host
 }
 
 // ---- responses ----
@@ -411,6 +604,10 @@ type statusRecorder struct {
 func (s *statusRecorder) WriteHeader(code int) {
 	s.status = code
 	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Unwrap() http.ResponseWriter {
+	return s.ResponseWriter
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -431,11 +628,20 @@ func writeProblem(w http.ResponseWriter, status int, code, detail string) {
 	})
 }
 
-func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+func (s *server) decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	limit := int64(2 << 20)
+	if s != nil {
+		limit = s.opts.Config.EffectiveMaxBodyBytes()
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeProblem(w, http.StatusRequestEntityTooLarge, "payload_too_large", "cuerpo demasiado grande")
+			return false
+		}
 		writeProblem(w, http.StatusBadRequest, "invalid_json", "cuerpo JSON inválido: "+err.Error())
 		return false
 	}

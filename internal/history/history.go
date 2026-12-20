@@ -1,6 +1,3 @@
-// Package history guarda las escuchas de cada usuario y expone su historial reciente.
-// Las escuchas son la base de populares y similares: los agregados se calculan sobre
-// esta tabla, nunca se devuelve el historial de un usuario a otro.
 package history
 
 import (
@@ -9,7 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -53,54 +49,124 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // Record guarda un lote de escuchas y devuelve cuántas se insertaron. Las que ya
 // existían (mismo client_event_id) se actualizan con la posición final, así que un
 // reenvío no duplica la escucha. Las grabaciones inexistentes se ignoran.
+//
+// Se hace en una sola sentencia SQL por lote: play_history_events conserva la
+// idempotencia global aunque play_history esté particionada por mes.
+type preparedEvent struct {
+	clientEventID string
+	recordingID   string
+	playedAt      time.Time
+	msPlayed      int32
+	completed     bool
+}
+
+// prepareEvents valida las fechas y deduplica client_event_id dentro del lote,
+// conservando el primer played_at/recording_id y acumulando ms_played y
+// completed igual que haría el bucle anterior al chocar con el ON CONFLICT.
+func prepareEvents(events []PlayEvent, now time.Time) ([]preparedEvent, error) {
+	idx := make(map[string]int, len(events))
+	out := make([]preparedEvent, 0, len(events))
+	for _, ev := range events {
+		if ev.PlayedAt.After(now.Add(maxFutureSkew)) {
+			return nil, ErrInvalid
+		}
+		if i, ok := idx[ev.ClientEventID]; ok {
+			if ev.MsPlayed > int(out[i].msPlayed) {
+				out[i].msPlayed = int32(ev.MsPlayed)
+			}
+			out[i].completed = out[i].completed || ev.Completed
+			continue
+		}
+		idx[ev.ClientEventID] = len(out)
+		out = append(out, preparedEvent{
+			clientEventID: ev.ClientEventID,
+			recordingID:   ev.RecordingID,
+			playedAt:      ev.PlayedAt.UTC(),
+			msPlayed:      int32(ev.MsPlayed),
+			completed:     ev.Completed,
+		})
+	}
+	return out, nil
+}
+
 func (s *Service) Record(ctx context.Context, userID string, events []PlayEvent) (int, error) {
 	if len(events) > MaxBatch {
 		return 0, ErrInvalid
 	}
-	now := time.Now().UTC()
-	tx, err := s.pool.Begin(ctx)
+	if len(events) == 0 {
+		return 0, nil
+	}
+	dedup, err := prepareEvents(events, time.Now().UTC())
 	if err != nil {
 		return 0, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
 
-	inserted := 0
-	for _, ev := range events {
-		if ev.PlayedAt.After(now.Add(maxFutureSkew)) {
-			return 0, ErrInvalid
-		}
-		// El mismo `client_event_id` puede reenviarse: al cruzar el umbral se crea la
-		// escucha y al terminar la pista se completa con la posición final.
-		var isNew bool
-		err := tx.QueryRow(ctx, `
-			INSERT INTO play_history (user_id, recording_id, played_at, ms_played, completed, client_event_id)
-			SELECT $1, rec.id, $3, $4, $5, $6
-			FROM recordings rec
-			WHERE rec.id = $2 AND rec.deleted_at IS NULL
-			ON CONFLICT (user_id, client_event_id) WHERE client_event_id IS NOT NULL
-			DO UPDATE SET
-				ms_played = GREATEST(play_history.ms_played, EXCLUDED.ms_played),
-				completed = play_history.completed OR EXCLUDED.completed
-			RETURNING (xmax = 0)`,
-			userID, ev.RecordingID, ev.PlayedAt, ev.MsPlayed, ev.Completed, ev.ClientEventID).Scan(&isNew)
-		if errors.Is(err, pgx.ErrNoRows) {
-			// La grabación no existe: se ignora sin tumbar el lote.
-			continue
-		}
-		if err != nil {
-			return 0, err
-		}
-		if isNew {
-			inserted++
-		}
+	clientIDs := make([]string, len(dedup))
+	recordingIDs := make([]string, len(dedup))
+	playedAt := make([]time.Time, len(dedup))
+	msPlayed := make([]int32, len(dedup))
+	completed := make([]bool, len(dedup))
+	for i, ev := range dedup {
+		clientIDs[i] = ev.clientEventID
+		recordingIDs[i] = ev.recordingID
+		playedAt[i] = ev.playedAt
+		msPlayed[i] = ev.msPlayed
+		completed[i] = ev.completed
 	}
-	if err := tx.Commit(ctx); err != nil {
+
+	var accepted int
+	err = s.pool.QueryRow(ctx, `
+		WITH input AS (
+			SELECT * FROM unnest(
+				$2::text[], $3::text[], $4::timestamptz[], $5::int[], $6::boolean[]
+			) AS t(client_event_id, recording_id, played_at, ms_played, completed)
+		),
+		valid AS (
+			SELECT i.client_event_id::uuid AS client_event_id,
+				i.recording_id::uuid AS recording_id,
+				i.played_at, i.ms_played, i.completed
+			FROM input i
+			JOIN recordings rec ON rec.id = i.recording_id::uuid AND rec.deleted_at IS NULL
+		),
+		claim AS (
+			INSERT INTO play_history_events (user_id, client_event_id, played_at)
+			SELECT $1::uuid, v.client_event_id, v.played_at
+			FROM valid v
+			ON CONFLICT (user_id, client_event_id) DO UPDATE
+			SET played_at = play_history_events.played_at
+			RETURNING client_event_id, played_at, (xmax = 0) AS is_new
+		),
+		inserted AS (
+			INSERT INTO play_history
+				(user_id, recording_id, played_at, ms_played, completed, client_event_id)
+			SELECT $1::uuid, v.recording_id, c.played_at, v.ms_played, v.completed, v.client_event_id
+			FROM claim c
+			JOIN valid v ON v.client_event_id = c.client_event_id
+			WHERE c.is_new
+			RETURNING 1
+		),
+		updated AS (
+			UPDATE play_history ph
+			SET ms_played = GREATEST(ph.ms_played, v.ms_played),
+				completed = ph.completed OR v.completed
+			FROM claim c
+			JOIN valid v ON v.client_event_id = c.client_event_id
+			WHERE NOT c.is_new
+			  AND ph.user_id = $1::uuid
+			  AND ph.client_event_id = c.client_event_id
+			  AND ph.played_at = c.played_at
+			RETURNING 1
+		)
+		SELECT (SELECT count(*) FROM inserted)::int`,
+		userID, clientIDs, recordingIDs, playedAt, msPlayed, completed).Scan(&accepted)
+	if err != nil {
 		return 0, err
 	}
-	return inserted, nil
+	return accepted, nil
 }
 
 // Recent devuelve las últimas grabaciones distintas escuchadas por el usuario.
+// Usa el rollup user_recording_history mantenido por trigger.
 func (s *Service) Recent(ctx context.Context, userID string, limit int) ([]Recent, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT rec.id, rec.title, rec.duration_ms,
@@ -110,20 +176,15 @@ func (s *Service) Recent(ctx context.Context, userID string, limit int) ([]Recen
 				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
 				WHERE rt.recording_id = rec.id
 			),
-			h.last_played
-		FROM (
-			SELECT recording_id, max(played_at) AS last_played
-			FROM play_history
-			WHERE user_id = $1
-			GROUP BY recording_id
-			ORDER BY last_played DESC
-			LIMIT $2
-		) h
-		JOIN recordings rec ON rec.id = h.recording_id AND rec.deleted_at IS NULL
+			urh.last_played_at
+		FROM user_recording_history urh
+		JOIN recordings rec ON rec.id = urh.recording_id AND rec.deleted_at IS NULL
 		LEFT JOIN recording_artists ra ON ra.recording_id = rec.id AND ra.role = 'primary'
 		LEFT JOIN artists ar ON ar.id = ra.artist_id
-		GROUP BY rec.id, h.last_played
-		ORDER BY h.last_played DESC`, userID, limit)
+		WHERE urh.user_id = $1
+		GROUP BY rec.id, urh.last_played_at
+		ORDER BY urh.last_played_at DESC
+		LIMIT $2`, userID, limit)
 	if err != nil {
 		return nil, err
 	}

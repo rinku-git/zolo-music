@@ -11,6 +11,21 @@ import (
 	"time"
 )
 
+// Valores por defecto de las opciones de escalabilidad. Se exponen como
+// métodos para que una Config construida a mano (tests) conserve el
+// comportamiento seguro sin obligar a rellenar todos los campos.
+const (
+	DefaultDBMaxConns               = 10
+	DefaultDBMinConns               = 1
+	DefaultDBMaxConnIdle            = 5 * time.Minute
+	DefaultDBMaxConnLifetime        = time.Hour
+	DefaultDBStatementTimeout       = 5 * time.Second
+	DefaultDBQueryExecMode          = "exec"
+	DefaultReadyCacheTTL            = 5 * time.Second
+	DefaultMaxBodyBytes       int64 = 2 << 20
+	DefaultArgon2Concurrency        = 2
+)
+
 // Config contiene toda la configuración del backend.
 type Config struct {
 	Env           string
@@ -19,6 +34,37 @@ type Config struct {
 	CORSOrigins   []string
 
 	DatabaseURL string
+	// Pool de PostgreSQL. Cero significa usar el valor por defecto.
+	DBMaxConns         int
+	DBMinConns         int
+	DBMaxConnIdleTime  time.Duration
+	DBMaxConnLifetime  time.Duration
+	DBStatementTimeout time.Duration
+	// DBQueryExecMode controla cómo pgx prepara sentencias:
+	// exec (compatible con PgBouncer en transaction pooling), simple_protocol,
+	// cache_statement, cache_describe o describe_exec.
+	DBQueryExecMode string
+
+	// RedisURL activa el rate limit distribuido. Vacío usa memoria local.
+	RedisURL string
+
+	// TrustedProxies son IPs o CIDR de proxies de confianza cuyas cabeceras
+	// X-Forwarded-For / Fly-Client-IP se aceptan para resolver la IP cliente.
+	TrustedProxies []string
+
+	ReadyCacheTTL      time.Duration
+	AccessLogDisabled  bool
+	MaxBodyBytes       int64
+	Argon2Concurrency  int
+	MetricsEnabled     bool
+	MetricsToken       string
+	PprofEnabled       bool
+	PprofToken         string
+	WorkerMetricsAddr  string
+	ReconcileInterval  time.Duration
+	RetentionDays      int
+	PartitionAheadDays int
+	StatsCacheTTL      time.Duration
 
 	B2Endpoint     string
 	B2Region       string
@@ -46,6 +92,31 @@ func Load() Config {
 
 		DatabaseURL: getenv("MUSICAPP_DATABASE_URL",
 			"postgres://musicapp:musicapp@localhost:5432/musicapp?sslmode=disable"),
+
+		DBMaxConns:         intEnv("MUSICAPP_DB_MAX_CONNS", DefaultDBMaxConns),
+		DBMinConns:         intEnv("MUSICAPP_DB_MIN_CONNS", DefaultDBMinConns),
+		DBMaxConnIdleTime:  durationUnitEnv("MUSICAPP_DB_MAX_CONN_IDLE_SECONDS", DefaultDBMaxConnIdle),
+		DBMaxConnLifetime:  durationUnitEnv("MUSICAPP_DB_MAX_CONN_LIFETIME_SECONDS", DefaultDBMaxConnLifetime),
+		DBStatementTimeout: durationUnitEnv("MUSICAPP_DB_STATEMENT_TIMEOUT_MS", DefaultDBStatementTimeout),
+		DBQueryExecMode:    getenv("MUSICAPP_DB_QUERY_EXEC_MODE", DefaultDBQueryExecMode),
+
+		RedisURL:       getenv("MUSICAPP_REDIS_URL", ""),
+		TrustedProxies: csvEnv("MUSICAPP_TRUSTED_PROXIES", nil),
+
+		ReadyCacheTTL:     durationUnitEnv("MUSICAPP_READYZ_CACHE_SECONDS", DefaultReadyCacheTTL),
+		AccessLogDisabled: !boolEnv("MUSICAPP_ACCESS_LOG", true),
+		MaxBodyBytes:      int64Env("MUSICAPP_MAX_BODY_BYTES", DefaultMaxBodyBytes),
+		Argon2Concurrency: intEnv("MUSICAPP_ARGON2_CONCURRENCY", DefaultArgon2Concurrency),
+		MetricsEnabled:    boolEnv("MUSICAPP_METRICS_ENABLED", true),
+		MetricsToken:      getenv("MUSICAPP_METRICS_TOKEN", ""),
+		PprofEnabled:      boolEnv("MUSICAPP_PPROF_ENABLED", false),
+		PprofToken:        getenv("MUSICAPP_PPROF_TOKEN", ""),
+		WorkerMetricsAddr: getenv("MUSICAPP_WORKER_METRICS_ADDR", ":9091"),
+		// 60 minutos por defecto. Se conserva la variable histórica del worker.
+		ReconcileInterval:  durationUnitEnv("MUSICAPP_RECONCILE_INTERVAL_MINUTES", 60*time.Minute),
+		RetentionDays:      intEnv("MUSICAPP_HISTORY_RETENTION_DAYS", 365),
+		PartitionAheadDays: intEnv("MUSICAPP_HISTORY_PARTITION_AHEAD_DAYS", 62),
+		StatsCacheTTL:      durationUnitEnv("MUSICAPP_STATS_CACHE_SECONDS", 15*time.Second),
 
 		B2Endpoint:     getenv("MUSICAPP_B2_ENDPOINT", "http://localhost:9000"),
 		B2Region:       getenv("MUSICAPP_B2_REGION", "us-east-1"),
@@ -77,6 +148,12 @@ func (c Config) Validate() error {
 	if c.RefreshTTL <= c.AccessTTL {
 		return errors.New("MUSICAPP_REFRESH_TTL_DAYS debe ser mayor que MUSICAPP_ACCESS_TTL_MINUTES")
 	}
+	if c.DBMaxConns > 0 && c.DBMinConns > 0 && c.DBMinConns > c.DBMaxConns {
+		return errors.New("MUSICAPP_DB_MIN_CONNS no puede superar MUSICAPP_DB_MAX_CONNS")
+	}
+	if _, err := ParseQueryExecMode(c.DBQueryExecMode); err != nil {
+		return err
+	}
 	if c.Env == "production" {
 		if c.JWTSecret == "dev-insecure-secret" || len(c.JWTSecret) < 32 {
 			return errors.New("MUSICAPP_JWT_SECRET debe tener al menos 32 caracteres en producción")
@@ -89,6 +166,124 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+// ParseQueryExecMode traduce el nombre configurado a los modos de pgx.
+// El valor vacío se considera el modo por defecto (compatible con PgBouncer).
+func ParseQueryExecMode(raw string) (string, error) {
+	mode := strings.ToLower(strings.TrimSpace(raw))
+	if mode == "" {
+		return DefaultDBQueryExecMode, nil
+	}
+	switch mode {
+	case "exec", "simple_protocol", "cache_statement", "cache_describe", "describe_exec":
+		return mode, nil
+	default:
+		return "", fmt.Errorf("MUSICAPP_DB_QUERY_EXEC_MODE inválido: %q", raw)
+	}
+}
+
+// EffectiveDBMaxConns devuelve el tamaño máximo del pool.
+func (c Config) EffectiveDBMaxConns() int { return positiveInt(c.DBMaxConns, DefaultDBMaxConns) }
+
+// EffectiveDBMinConns devuelve el tamaño mínimo del pool.
+func (c Config) EffectiveDBMinConns() int {
+	n := c.DBMinConns
+	if n < 0 {
+		n = 0
+	}
+	if n == 0 {
+		return DefaultDBMinConns
+	}
+	return n
+}
+
+// EffectiveDBMaxConnIdleTime devuelve el tiempo máximo de inactividad.
+func (c Config) EffectiveDBMaxConnIdleTime() time.Duration {
+	return positiveDuration(c.DBMaxConnIdleTime, DefaultDBMaxConnIdle)
+}
+
+// EffectiveDBMaxConnLifetime devuelve la vida máxima de una conexión.
+func (c Config) EffectiveDBMaxConnLifetime() time.Duration {
+	return positiveDuration(c.DBMaxConnLifetime, DefaultDBMaxConnLifetime)
+}
+
+// EffectiveDBStatementTimeout devuelve el statement_timeout de sesión.
+func (c Config) EffectiveDBStatementTimeout() time.Duration {
+	return positiveDuration(c.DBStatementTimeout, DefaultDBStatementTimeout)
+}
+
+// EffectiveDBQueryExecMode devuelve el modo normalizado o el defecto.
+func (c Config) EffectiveDBQueryExecMode() string {
+	mode, err := ParseQueryExecMode(c.DBQueryExecMode)
+	if err != nil {
+		return DefaultDBQueryExecMode
+	}
+	return mode
+}
+
+// EffectiveReadyCacheTTL devuelve el TTL de caché de /readyz.
+func (c Config) EffectiveReadyCacheTTL() time.Duration {
+	if c.ReadyCacheTTL < 0 {
+		return 0
+	}
+	if c.ReadyCacheTTL == 0 {
+		return DefaultReadyCacheTTL
+	}
+	return c.ReadyCacheTTL
+}
+
+// EffectiveMaxBodyBytes limita los cuerpos JSON de la API.
+func (c Config) EffectiveMaxBodyBytes() int64 {
+	if c.MaxBodyBytes <= 0 {
+		return DefaultMaxBodyBytes
+	}
+	return c.MaxBodyBytes
+}
+
+// EffectiveArgon2Concurrency limita los hashes Argon2id simultáneos.
+func (c Config) EffectiveArgon2Concurrency() int {
+	return positiveInt(c.Argon2Concurrency, DefaultArgon2Concurrency)
+}
+
+// EffectiveReconcileInterval devuelve el intervalo del worker.
+func (c Config) EffectiveReconcileInterval() time.Duration {
+	return positiveDuration(c.ReconcileInterval, 60*time.Minute)
+}
+
+// EffectiveRetentionDays devuelve cuántos días de historial se conservan.
+func (c Config) EffectiveRetentionDays() int {
+	return positiveInt(c.RetentionDays, 365)
+}
+
+// EffectivePartitionAheadDays devuelve cuántas particiones futuras se crean.
+func (c Config) EffectivePartitionAheadDays() int {
+	return positiveInt(c.PartitionAheadDays, 62)
+}
+
+// EffectiveStatsCacheTTL devuelve el TTL de las estadisticas del panel admin.
+func (c Config) EffectiveStatsCacheTTL() time.Duration {
+	if c.StatsCacheTTL < 0 {
+		return 0
+	}
+	if c.StatsCacheTTL == 0 {
+		return 15 * time.Second
+	}
+	return c.StatsCacheTTL
+}
+
+func positiveInt(v, def int) int {
+	if v <= 0 {
+		return def
+	}
+	return v
+}
+
+func positiveDuration(v, def time.Duration) time.Duration {
+	if v <= 0 {
+		return def
+	}
+	return v
 }
 
 // defaultHTTPAddr respeta el puerto que inyectan PaaS como Render o Railway.
@@ -143,6 +338,30 @@ func getenv(key, def string) string {
 	return def
 }
 
+func intEnv(key string, def int) int {
+	v, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(v) == "" {
+		return def
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+func int64Env(key string, def int64) int64 {
+	v, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(v) == "" {
+		return def
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil {
+		return def
+	}
+	return n
+}
+
 func csvEnv(key string, def []string) []string {
 	v, ok := os.LookupEnv(key)
 	if !ok || strings.TrimSpace(v) == "" {
@@ -192,6 +411,29 @@ func durationEnv(key string, def time.Duration) time.Duration {
 		}
 	}
 	return def
+}
+
+// durationUnitEnv lee un entero en la unidad indicada por el sufijo de la
+// variable (MS, SECONDS o MINUTES).
+func durationUnitEnv(key string, def time.Duration) time.Duration {
+	v, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(v) == "" {
+		return def
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil {
+		return def
+	}
+	switch {
+	case strings.HasSuffix(key, "_MS"):
+		return time.Duration(n) * time.Millisecond
+	case strings.HasSuffix(key, "_SECONDS"):
+		return time.Duration(n) * time.Second
+	case strings.HasSuffix(key, "_MINUTES"):
+		return time.Duration(n) * time.Minute
+	default:
+		return time.Duration(n) * time.Second
+	}
 }
 
 // String devuelve una descripción segura para logs (sin secretos).

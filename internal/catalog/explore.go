@@ -345,7 +345,7 @@ func (s *Service) recordingsByGenres(ctx context.Context, genreIDs []string, lim
 			WHERE rt.recording_id = rec.id
 		  )
 		GROUP BY rec.id
-		ORDER BY (SELECT count(*) FROM play_history ph WHERE ph.recording_id = rec.id) DESC,
+		ORDER BY COALESCE((SELECT rs.plays FROM recording_stats rs WHERE rs.recording_id = rec.id), 0) DESC,
 			(SELECT max(r.year)
 			 FROM release_tracks rt
 			 JOIN releases r ON r.id = rt.release_id

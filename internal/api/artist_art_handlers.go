@@ -25,6 +25,7 @@ const (
 // genera miniatura y versión grande, y las guarda en B2. La imagen es pequeña,
 // así que no hace falta el flujo de subida directa que usa el audio.
 func (s *server) adminUploadArtistArt(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if !s.adminCatalogReady(w) {
 		return
 	}
@@ -166,6 +167,7 @@ func (s *server) getArtistArt(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminDeleteArtistArt(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if !s.adminCatalogReady(w) {
 		return
 	}

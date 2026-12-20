@@ -349,10 +349,9 @@ func (s *Service) ArtistPopular(ctx context.Context, artistID string, limit int)
 			  )
 		),
 		plays AS (
-			SELECT ph.recording_id, count(*) AS plays, max(ph.played_at) AS last_played
-			FROM play_history ph
-			JOIN artist_recordings ar ON ar.id = ph.recording_id
-			GROUP BY ph.recording_id
+			SELECT rs.recording_id, rs.plays, rs.last_played_at AS last_played
+			FROM recording_stats rs
+			JOIN artist_recordings ar ON ar.id = rs.recording_id
 		),
 		primary_release AS (
 			SELECT DISTINCT ON (rt.recording_id)
@@ -929,8 +928,22 @@ func (s *Service) Search(ctx context.Context, opts SearchOptions) (SearchResults
 	return out, nil
 }
 
+// searchReleases busca por título o artista principal en dos ramas indexadas
+// (trigram) unidas con UNION, en lugar de un OR que impide usar los índices.
 func (s *Service) searchReleases(ctx context.Context, pattern, key, prefix string, limit int) ([]Release, error) {
 	rows, err := s.pool.Query(ctx, `
+		WITH matched AS (
+			SELECT r.id
+			FROM releases r
+			WHERE r.deleted_at IS NULL
+			  AND r.title_norm LIKE $1 ESCAPE '\'
+			UNION
+			SELECT r.id
+			FROM releases r
+			JOIN artists ar ON ar.id = r.album_artist_id
+			WHERE r.deleted_at IS NULL
+			  AND ar.name_norm LIKE $1 ESCAPE '\'
+		)
 		SELECT r.id, r.title, r.title_norm, r.release_type, r.year, ar.id, ar.name,
 			(SELECT count(*) FROM release_tracks rt WHERE rt.release_id = r.id),
 			COALESCE(r.disc_count, 1),
@@ -940,10 +953,9 @@ func (s *Service) searchReleases(ctx context.Context, pattern, key, prefix strin
 				JOIN track_files tf ON tf.id = rtf.track_file_id
 				WHERE rt.release_id = r.id AND tf.art_key IS NOT NULL
 			)
-		FROM releases r
+		FROM matched m
+		JOIN releases r ON r.id = m.id AND r.deleted_at IS NULL
 		LEFT JOIN artists ar ON ar.id = r.album_artist_id
-		WHERE r.deleted_at IS NULL
-		  AND (r.title_norm LIKE $1 ESCAPE '\' OR ar.name_norm LIKE $1 ESCAPE '\')
 		ORDER BY (r.title_norm = $2) DESC, (r.title_norm LIKE $3 ESCAPE '\') DESC,
 			similarity(r.title_norm, $2) DESC, r.title_norm
 		LIMIT $4`, pattern, key, prefix, limit)
@@ -954,8 +966,31 @@ func (s *Service) searchReleases(ctx context.Context, pattern, key, prefix strin
 	return scanReleases(rows)
 }
 
+// searchRecordings combina FTS (search_vector GIN) con fallback trigram sobre
+// título y artista principal. Cada rama puede resolverse por índice; el UNION
+// evita el OR que antes forzaba scans completos.
 func (s *Service) searchRecordings(ctx context.Context, pattern, key, prefix string, limit int) ([]RecordingSummary, error) {
 	rows, err := s.pool.Query(ctx, `
+		WITH q AS (
+			SELECT websearch_to_tsquery('simple', unaccent($2)) AS tsq
+		),
+		matched AS (
+			SELECT rec.id
+			FROM recordings rec, q
+			WHERE rec.deleted_at IS NULL
+			  AND rec.search_vector @@ q.tsq
+			UNION
+			SELECT rec.id
+			FROM recordings rec
+			WHERE rec.deleted_at IS NULL
+			  AND rec.title_norm LIKE $1 ESCAPE '\'
+			UNION
+			SELECT ra.recording_id
+			FROM recording_artists ra
+			JOIN artists ar ON ar.id = ra.artist_id
+			WHERE ra.role = 'primary'
+			  AND ar.name_norm LIKE $1 ESCAPE '\'
+		)
 		SELECT rec.id, rec.title, rec.duration_ms,
 			COALESCE(array_agg(DISTINCT ar.name) FILTER (WHERE ar.name IS NOT NULL), '{}'),
 			EXISTS (
@@ -963,11 +998,10 @@ func (s *Service) searchRecordings(ctx context.Context, pattern, key, prefix str
 				JOIN release_track_files rtf ON rtf.release_track_id = rt.id
 				WHERE rt.recording_id = rec.id
 			)
-		FROM recordings rec
+		FROM matched m
+		JOIN recordings rec ON rec.id = m.id AND rec.deleted_at IS NULL
 		LEFT JOIN recording_artists ra ON ra.recording_id = rec.id AND ra.role = 'primary'
 		LEFT JOIN artists ar ON ar.id = ra.artist_id
-		WHERE rec.deleted_at IS NULL
-		  AND (rec.title_norm LIKE $1 ESCAPE '\' OR ar.name_norm LIKE $1 ESCAPE '\')
 		GROUP BY rec.id
 		ORDER BY (rec.title_norm = $2) DESC, (rec.title_norm LIKE $3 ESCAPE '\') DESC,
 			similarity(rec.title_norm, $2) DESC, rec.title_norm

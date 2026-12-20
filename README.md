@@ -6,7 +6,10 @@ App de streaming de música **personal**: música pura, sin algoritmos invasivos
 - **Panel admin**: React
 - **Almacenamiento**: Backblaze B2 detrás de Cloudflare
 
-El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md).
+El diseño completo está en [`docs/PLAN.md`](docs/PLAN.md). Para el plan de
+escalabilidad a ~5.000 cuentas / ~500 concurrentes, variables nuevas y pruebas
+de carga, consulta [`docs/ESCALABILIDAD.md`](docs/ESCALABILIDAD.md) y
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 
 ---
 
@@ -395,6 +398,19 @@ tocar el catálogo usa `--dry-run` o `--limit 5`.
 
 ---
 
+## Escalabilidad y pruebas de carga
+
+La API está preparada para escalar horizontalmente con PostgreSQL + PgBouncer,
+Redis opcional para rate limit distribuido y CDN para arte. Las migraciones
+`0008`/`0009` añaden índices compuestos, rollups (`recording_stats`,
+`user_recording_history`) y particiones mensuales de `play_history` con
+retención configurable. El worker crea particiones y aplica retención; expone
+métricas Prometheus en `MUSICAPP_WORKER_METRICS_ADDR`.
+
+- Plan y variables: [`docs/ESCALABILIDAD.md`](docs/ESCALABILIDAD.md)
+- Operación y diagnóstico: [`docs/RUNBOOK.md`](docs/RUNBOOK.md)
+- Scripts k6 y SLO: [`loadtest/README.md`](loadtest/README.md)
+
 ## Tests
 
 ```bash
@@ -430,7 +446,7 @@ Sin `MUSICAPP_TEST_DATABASE_URL` esos tests se saltan, así que `go test ./...` 
 cmd/
   api/        servidor HTTP
   admin/      migraciones y operación de usuarios
-  worker/     proceso de jobs (River llega en M2)
+  worker/     proceso de jobs (reconciliación, particiones y retención; River diferido)
   sync/       CLI de auditoría/sincronización
   fixtures/   generador de MP3 de prueba
 internal/
@@ -452,7 +468,10 @@ pkg/
 web/          panel admin (React + Vite)
 testdata/mp3/ fixtures generados
 docs/PLAN.md  diseño completo
+docs/ESCALABILIDAD.md  plan de escalabilidad y variables nuevas
+docs/RUNBOOK.md  operación, migraciones y diagnóstico
 docs/PRIVACIDAD.md  borrador de política de privacidad
+loadtest/  scripts k6 (smoke, carga 500/1000 VUs y soak)
 ```
 
 ---

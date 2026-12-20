@@ -124,6 +124,92 @@ func Analyze(path string) (Analysis, error) {
 	return media.Analyze(path, data)
 }
 
+// checkBatcher agrupa las consultas de hashes de varios workers en una sola
+// llamada a /v1/ingest/check. Cada petición espera el resultado de su hash.
+type checkBatcher struct {
+	api API
+
+	mu      sync.Mutex
+	pending map[string][]chan checkResult
+	running bool
+}
+
+type checkResult struct {
+	existing bool
+	err      error
+}
+
+const (
+	checkBatchWindow = 15 * time.Millisecond
+	checkBatchMax    = 200
+)
+
+func newCheckBatcher(api API) *checkBatcher {
+	return &checkBatcher{api: api, pending: map[string][]chan checkResult{}}
+}
+
+func (b *checkBatcher) check(ctx context.Context, hash string) (bool, error) {
+	ch := make(chan checkResult, 1)
+	b.mu.Lock()
+	b.pending[hash] = append(b.pending[hash], ch)
+	if !b.running {
+		b.running = true
+		go b.flush()
+	}
+	b.mu.Unlock()
+
+	select {
+	case res := <-ch:
+		return res.existing, res.err
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+}
+
+func (b *checkBatcher) flush() {
+	time.Sleep(checkBatchWindow)
+	b.mu.Lock()
+	reqs := b.pending
+	b.pending = map[string][]chan checkResult{}
+	b.running = false
+	b.mu.Unlock()
+
+	hashes := make([]string, 0, len(reqs))
+	for hash := range reqs {
+		hashes = append(hashes, hash)
+	}
+	existing := map[string]bool{}
+	var firstErr error
+	for start := 0; start < len(hashes); start += checkBatchMax {
+		end := start + checkBatchMax
+		if end > len(hashes) {
+			end = len(hashes)
+		}
+		chunk := hashes[start:end]
+		callCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		found, _, err := b.api.Check(callCtx, chunk)
+		cancel()
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		for _, hash := range found {
+			existing[hash] = true
+		}
+	}
+	for hash, waiters := range reqs {
+		res := checkResult{existing: existing[hash], err: firstErr}
+		for _, ch := range waiters {
+			select {
+			case ch <- res:
+			default:
+			}
+		}
+	}
+}
+
 // Run ejecuta la sincronización.
 func Run(ctx context.Context, opts Options) (Summary, error) {
 	start := time.Now()
@@ -148,6 +234,9 @@ func Run(ctx context.Context, opts Options) (Summary, error) {
 
 	summary := Summary{Files: total, StartedAt: start}
 	r := &runner{opts: opts}
+	if !opts.DryRun && opts.API != nil {
+		r.checks = newCheckBatcher(opts.API)
+	}
 
 	if opts.DryRun {
 		for i, path := range files {
@@ -226,7 +315,9 @@ func note(s *Summary, res FileResult) {
 }
 
 type runner struct {
-	opts Options
+	opts    Options
+	checks  *checkBatcher
+	stateMu sync.Mutex
 }
 
 func (r *runner) process(ctx context.Context, path string) FileResult {
@@ -237,7 +328,7 @@ func (r *runner) process(ctx context.Context, path string) FileResult {
 	}
 
 	if !r.opts.Force && r.opts.State != nil {
-		st, found, err := r.opts.State.Get(ctx, path)
+		st, found, err := r.loadState(ctx, path)
 		if err == nil && found && st.Size == info.Size() && st.MTime == info.ModTime().Unix() &&
 			(st.Status == syncstate.StatusUploaded || st.Status == syncstate.StatusSkipped) {
 			res.Status = "skipped"
@@ -263,11 +354,10 @@ func (r *runner) process(ctx context.Context, path string) FileResult {
 		SHA256: analysis.Track.SHA256, Status: syncstate.StatusUploading,
 	})
 
-	existing, _, err := r.opts.API.Check(ctx, []string{analysis.Track.SHA256})
+	alreadyInB2, err := r.checks.check(ctx, analysis.Track.SHA256)
 	if err != nil {
 		return r.fail(ctx, res, fmt.Errorf("check: %w", err))
 	}
-	alreadyInB2 := len(existing) == 1
 	res.Existing = alreadyInB2
 
 	uploaded := false
@@ -330,9 +420,18 @@ func (r *runner) save(ctx context.Context, st syncstate.FileState) {
 	if r.opts.State == nil {
 		return
 	}
-	if err := r.opts.State.Set(ctx, st); err != nil {
+	r.stateMu.Lock()
+	err := r.opts.State.Set(ctx, st)
+	r.stateMu.Unlock()
+	if err != nil {
 		r.warn(st.Path, fmt.Errorf("guardar estado: %w", err))
 	}
+}
+
+func (r *runner) loadState(ctx context.Context, path string) (syncstate.FileState, bool, error) {
+	r.stateMu.Lock()
+	defer r.stateMu.Unlock()
+	return r.opts.State.Get(ctx, path)
 }
 
 func (r *runner) warn(path string, err error) {

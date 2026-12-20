@@ -38,19 +38,18 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusServiceUnavailable, "auth_unavailable", "autenticación no configurada")
 		return
 	}
-	now := time.Now()
-	if !s.limiter.allow("ip:"+clientIP(r), 20, time.Minute, now) {
+	if !s.limiter.allow(r.Context(), "ip:"+s.clientIP(r), 20, time.Minute) {
 		w.Header().Set("Retry-After", "60")
 		writeProblem(w, http.StatusTooManyRequests, "rate_limited", "demasiados intentos desde esta IP")
 		return
 	}
 
 	var req loginRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	username := strings.TrimSpace(req.Username)
-	if username != "" && !s.limiter.allow("user:"+strings.ToLower(username), 8, time.Minute, now) {
+	if username != "" && !s.limiter.allow(r.Context(), "user:"+strings.ToLower(username), 8, time.Minute) {
 		w.Header().Set("Retry-After", "60")
 		writeProblem(w, http.StatusTooManyRequests, "rate_limited", "demasiados intentos para este usuario")
 		return
@@ -75,13 +74,13 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusServiceUnavailable, "auth_unavailable", "autenticación no configurada")
 		return
 	}
-	if !s.limiter.allow("refresh:"+clientIP(r), 60, time.Minute, time.Now()) {
+	if !s.limiter.allow(r.Context(), "refresh:"+s.clientIP(r), 60, time.Minute) {
 		w.Header().Set("Retry-After", "60")
 		writeProblem(w, http.StatusTooManyRequests, "rate_limited", "demasiadas renovaciones")
 		return
 	}
 	var req refreshRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	result, err := s.opts.Auth.Refresh(r.Context(), auth.RefreshInput{

@@ -42,7 +42,7 @@ func (s *server) recordPlays(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req playsRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	if len(req.Events) == 0 || len(req.Events) > history.MaxBatch {

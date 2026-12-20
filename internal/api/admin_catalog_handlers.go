@@ -46,12 +46,37 @@ func (s *server) adminStats(w http.ResponseWriter, r *http.Request) {
 	if !s.adminCatalogReady(w) {
 		return
 	}
+	ttl := s.opts.Config.EffectiveStatsCacheTTL()
+	if ttl > 0 {
+		s.statsMu.Lock()
+		if s.statsValid && time.Since(s.statsAt) < ttl {
+			stats := s.statsCache
+			s.statsMu.Unlock()
+			writeJSON(w, http.StatusOK, stats)
+			return
+		}
+		s.statsMu.Unlock()
+	}
 	stats, err := s.opts.Admin.Stats(r.Context())
 	if err != nil {
 		s.writeAdminCatalogError(w, "estadísticas", err)
 		return
 	}
+	if ttl > 0 {
+		s.statsMu.Lock()
+		s.statsCache = stats
+		s.statsAt = time.Now()
+		s.statsValid = true
+		s.statsMu.Unlock()
+	}
 	writeJSON(w, http.StatusOK, stats)
+}
+
+// invalidateStats descarta la caché de /v1/admin/stats tras una mutación.
+func (s *server) invalidateStats() {
+	s.statsMu.Lock()
+	s.statsValid = false
+	s.statsMu.Unlock()
 }
 
 func (s *server) adminReviewQueue(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +106,7 @@ func (s *server) adminReviewQueue(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminResolveReview(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if !s.adminCatalogReady(w) {
 		return
 	}
@@ -123,6 +149,7 @@ func (s *server) adminCandidates(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminResolveCandidate(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if !s.adminCatalogReady(w) {
 		return
 	}
@@ -133,7 +160,7 @@ func (s *server) adminResolveCandidate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Accept *bool `json:"accept"`
 	}
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	if req.Accept == nil {
@@ -149,11 +176,12 @@ func (s *server) adminResolveCandidate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminBulkEditRecordings(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if !s.adminCatalogReady(w) {
 		return
 	}
 	var req admin.RecordingBulkEdit
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	ac, _ := currentAuth(r.Context())
@@ -166,6 +194,7 @@ func (s *server) adminBulkEditRecordings(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *server) adminRecordingOverride(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if !s.adminCatalogReady(w) {
 		return
 	}
@@ -174,7 +203,7 @@ func (s *server) adminRecordingOverride(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req admin.OverrideInput
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	ac, _ := currentAuth(r.Context())
@@ -187,6 +216,7 @@ func (s *server) adminRecordingOverride(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *server) adminReleaseOverride(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if !s.adminCatalogReady(w) {
 		return
 	}
@@ -195,7 +225,7 @@ func (s *server) adminReleaseOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req admin.OverrideInput
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	ac, _ := currentAuth(r.Context())
@@ -208,6 +238,7 @@ func (s *server) adminReleaseOverride(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminReconcile(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if s.opts.Reconcile == nil {
 		writeProblem(w, http.StatusServiceUnavailable, "reconcile_unavailable", "reconciliación no configurada")
 		return

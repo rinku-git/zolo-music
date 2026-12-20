@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/fredyaranmx/musicapp/internal/admin"
 	"github.com/fredyaranmx/musicapp/internal/api"
 	"github.com/fredyaranmx/musicapp/internal/auth"
@@ -20,6 +22,7 @@ import (
 	"github.com/fredyaranmx/musicapp/internal/history"
 	"github.com/fredyaranmx/musicapp/internal/ingest"
 	"github.com/fredyaranmx/musicapp/internal/library"
+	"github.com/fredyaranmx/musicapp/internal/metrics"
 	"github.com/fredyaranmx/musicapp/internal/reconcile"
 	"github.com/fredyaranmx/musicapp/internal/storage"
 	"github.com/fredyaranmx/musicapp/internal/webui"
@@ -37,17 +40,44 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.OpenConfig(ctx, cfg)
 	if err != nil {
 		log.Error("no se pudo abrir postgres", "error", err)
 		os.Exit(1)
 	}
 	defer pool.Close()
 
+	auth.SetArgon2Concurrency(cfg.EffectiveArgon2Concurrency())
+
 	objects, err := storage.New(ctx, cfg)
 	if err != nil {
 		log.Error("no se pudo crear el cliente de B2", "error", err)
 		os.Exit(1)
+	}
+
+	var rdb *redis.Client
+	if cfg.RedisURL != "" {
+		opt, err := redis.ParseURL(cfg.RedisURL)
+		if err != nil {
+			log.Error("MUSICAPP_REDIS_URL invǭlido", "error", err)
+			os.Exit(1)
+		}
+		rdb = redis.NewClient(opt)
+		pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		err = rdb.Ping(pingCtx).Err()
+		cancel()
+		if err != nil {
+			log.Warn("redis no disponible; rate limit usarǭ memoria local", "error", err)
+			_ = rdb.Close()
+			rdb = nil
+		} else {
+			defer func() { _ = rdb.Close() }()
+		}
+	}
+
+	var appMetrics *metrics.Metrics
+	if cfg.MetricsEnabled {
+		appMetrics = metrics.New(pool)
 	}
 
 	store := db.NewAuthStore(pool)
@@ -70,6 +100,8 @@ func main() {
 			Admin:     admin.New(pool),
 			Reconcile: reconcile.New(pool),
 			WebUI:     webui.New(cfg.B2Endpoint),
+			Redis:     rdb,
+			Metrics:   appMetrics,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

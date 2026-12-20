@@ -83,6 +83,25 @@ func (s *AuthStore) ListUsers(ctx context.Context) ([]auth.User, error) {
 	return out, rows.Err()
 }
 
+// ListUsersPage lista usuarios ordenados por nombre con LIMIT/OFFSET.
+func (s *AuthStore) ListUsersPage(ctx context.Context, limit, offset int) ([]auth.User, error) {
+	rows, err := s.Pool.Query(ctx,
+		`SELECT `+userColumns+` FROM users ORDER BY lower(username), id LIMIT $1 OFFSET $2`, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []auth.User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // UpdateUser aplica cambios parciales y devuelve la fila resultante.
 func (s *AuthStore) UpdateUser(ctx context.Context, update auth.UpdateUser) (auth.User, error) {
 	var sets []string
@@ -146,6 +165,12 @@ func (s *AuthStore) GetSessionByRefreshHash(ctx context.Context, hash []byte) (a
 		`SELECT `+sessionColumns+` FROM sessions WHERE refresh_hash = $1`, hash))
 }
 
+// GetSessionByID busca una sesión por su UUID (validación de access tokens).
+func (s *AuthStore) GetSessionByID(ctx context.Context, id string) (auth.Session, error) {
+	return scanSession(s.Pool.QueryRow(ctx,
+		`SELECT `+sessionColumns+` FROM sessions WHERE id = $1::uuid`, id))
+}
+
 // RotateSession reemplaza el refresh token. Si la sesión ya fue revocada o el
 // token fue rotado por otra petición, no actualiza nada.
 func (s *AuthStore) RotateSession(ctx context.Context, id string, refreshHash []byte, expiresAt time.Time, deviceName, platform string) error {
@@ -172,6 +197,34 @@ func (s *AuthStore) RevokeSession(ctx context.Context, id string) error {
 	_, err := s.Pool.Exec(ctx,
 		`UPDATE sessions SET revoked_at = now() WHERE id = $1::uuid AND revoked_at IS NULL`, id)
 	return err
+}
+
+// ListSessionsPage lista sesiones con LIMIT/OFFSET y orden estable.
+func (s *AuthStore) ListSessionsPage(ctx context.Context, userID string, limit, offset int) ([]auth.Session, error) {
+	var rows pgx.Rows
+	var err error
+	if userID == "" {
+		rows, err = s.Pool.Query(ctx,
+			`SELECT `+sessionColumns+` FROM sessions ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2`,
+			limit, offset)
+	} else {
+		rows, err = s.Pool.Query(ctx,
+			`SELECT `+sessionColumns+` FROM sessions WHERE user_id = $1::uuid ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
+			userID, limit, offset)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []auth.Session
+	for rows.Next() {
+		session, err := scanSession(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, session)
+	}
+	return out, rows.Err()
 }
 
 // ListSessions lista todas las sesiones o las de un usuario.

@@ -69,7 +69,17 @@ func New(baseURL string, opts Options) (*Client, error) {
 
 	hc := opts.HTTPClient
 	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Minute}
+		// Transport explícito: el default de Go solo mantiene 2 conexiones
+		// idle por host, lo que encola peticiones cuando el CLI sincroniza.
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.MaxIdleConns = 100
+		transport.MaxIdleConnsPerHost = 32
+		transport.MaxConnsPerHost = 0
+		transport.IdleConnTimeout = 90 * time.Second
+		transport.TLSHandshakeTimeout = 10 * time.Second
+		transport.ResponseHeaderTimeout = 60 * time.Second
+		transport.ExpectContinueTimeout = time.Second
+		hc = &http.Client{Timeout: 30 * time.Minute, Transport: transport}
 	}
 	device := strings.TrimSpace(opts.DeviceName)
 	if device == "" {

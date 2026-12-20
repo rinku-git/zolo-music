@@ -25,12 +25,13 @@ type completeUploadRequest struct {
 // a B2. Descarga el objeto, lo valida contra su sha256, extrae etiquetas y
 // carátula, y reutiliza la ingesta idempotente del CLI.
 func (s *server) adminCompleteUpload(w http.ResponseWriter, r *http.Request) {
+	defer s.invalidateStats()
 	if s.opts.Ingest == nil || s.opts.Storage == nil {
 		writeProblem(w, http.StatusServiceUnavailable, "ingest_unavailable", "ingesta no configurada")
 		return
 	}
 	var req completeUploadRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	if !storage.ValidSHA(req.SHA256) {

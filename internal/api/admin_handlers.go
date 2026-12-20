@@ -26,7 +26,7 @@ type createUserResponse struct {
 
 func (s *server) createUser(w http.ResponseWriter, r *http.Request) {
 	var req createUserRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	role := auth.Role(strings.TrimSpace(req.Role))
@@ -46,7 +46,19 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := s.opts.Auth.ListUsers(r.Context())
+	limit, offset, paged, ok := s.pageParams(w, r, 200, 1000)
+	if !ok {
+		return
+	}
+	var (
+		users any
+		err   error
+	)
+	if paged {
+		users, err = s.opts.Auth.ListUsersPage(r.Context(), limit, offset)
+	} else {
+		users, err = s.opts.Auth.ListUsers(r.Context())
+	}
 	if err != nil {
 		s.writeAdminError(w, err)
 		return
@@ -73,7 +85,7 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req updateUserRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	var role *auth.Role
@@ -128,7 +140,19 @@ func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {
 	if userID != "" && badUUID(w, userID) {
 		return
 	}
-	sessions, err := s.opts.Auth.ListSessions(r.Context(), userID)
+	limit, offset, paged, ok := s.pageParams(w, r, 100, 500)
+	if !ok {
+		return
+	}
+	var (
+		sessions []auth.Session
+		err      error
+	)
+	if paged {
+		sessions, err = s.opts.Auth.ListSessionsPage(r.Context(), userID, limit, offset)
+	} else {
+		sessions, err = s.opts.Auth.ListSessions(r.Context(), userID)
+	}
 	if err != nil {
 		s.writeAdminError(w, err)
 		return

@@ -59,7 +59,19 @@ func (s *server) listFavorites(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusUnauthorized, "unauthorized", "no autenticado")
 		return
 	}
-	items, err := s.opts.Library.Favorites(r.Context(), userID)
+	limit, offset, paged, ok := s.pageParams(w, r, 200, 1000)
+	if !ok {
+		return
+	}
+	var (
+		items []library.Recording
+		err   error
+	)
+	if paged {
+		items, err = s.opts.Library.FavoritesPage(r.Context(), userID, limit, offset)
+	} else {
+		items, err = s.opts.Library.Favorites(r.Context(), userID)
+	}
 	if err != nil {
 		s.writeLibraryError(w, "listar favoritos", err)
 		return
@@ -166,7 +178,19 @@ func (s *server) listPlaylists(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusUnauthorized, "unauthorized", "no autenticado")
 		return
 	}
-	items, err := s.opts.Library.Playlists(r.Context(), userID)
+	limit, offset, paged, ok := s.pageParams(w, r, 200, 1000)
+	if !ok {
+		return
+	}
+	var (
+		items []library.Playlist
+		err   error
+	)
+	if paged {
+		items, err = s.opts.Library.PlaylistsPage(r.Context(), userID, limit, offset)
+	} else {
+		items, err = s.opts.Library.Playlists(r.Context(), userID)
+	}
 	if err != nil {
 		s.writeLibraryError(w, "listar listas", err)
 		return
@@ -199,7 +223,7 @@ func (s *server) createPlaylist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req playlistRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	title, desc, ok := validatePlaylistFields(w, req.Title, req.Description)
@@ -262,7 +286,7 @@ func (s *server) updatePlaylist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req playlistPatchRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	if req.Title == nil && req.Description == nil {
@@ -331,7 +355,7 @@ func (s *server) addPlaylistItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req playlistItemRequest
-	if !decodeJSON(w, r, &req) {
+	if !s.decodeJSON(w, r, &req) {
 		return
 	}
 	req.RecordingID = strings.TrimSpace(req.RecordingID)
