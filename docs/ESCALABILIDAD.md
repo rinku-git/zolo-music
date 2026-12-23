@@ -178,7 +178,7 @@ desactivar las cachés de `readyz`/estadísticas usa `-1`.
 | `MUSICAPP_METRICS_TOKEN` | vacío | Si se define, protege `/metrics` en API y worker |
 | `MUSICAPP_PPROF_ENABLED` | `false` | Habilita `/debug/pprof/` en la API |
 | `MUSICAPP_PPROF_TOKEN` | vacío | Token para pprof |
-| `MUSICAPP_WORKER_METRICS_ADDR` | `:9091` | Dirección del servidor de métricas del worker |
+| `MUSICAPP_WORKER_METRICS_ADDR` | `:9091` (`:PORT` si está definido) | Dirección del servidor de métricas del worker; en Railway usa `PORT` para que `/healthz` funcione |
 | `MUSICAPP_RECONCILE_INTERVAL_MINUTES` | `60` | Intervalo del worker (reconcile + mantenimiento) |
 | `MUSICAPP_HISTORY_RETENTION_DAYS` | `365` | Retención del historial de escuchas |
 | `MUSICAPP_HISTORY_PARTITION_AHEAD_DAYS` | `62` | Días de particiones futuras a crear |

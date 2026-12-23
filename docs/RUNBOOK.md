@@ -22,7 +22,13 @@ MusicApp. Complementa [`ESCALABILIDAD.md`](ESCALABILIDAD.md).
    secretos (`MUSICAPP_JWT_SECRET`, B2, tokens de métricas/pprof si se usan).
 6. **Arrancar worker** (`/app/worker`) una sola instancia: al inicio ejecuta
    reconcile, crea particiones futuras y aplica retención. Debe ver el servidor
-   `MUSICAPP_WORKER_METRICS_ADDR`.
+   `MUSICAPP_WORKER_METRICS_ADDR` (en Railway toma `PORT` automáticamente y
+   expone `/healthz` para el healthcheck). En `.railway/railway.ts` está definido
+   como el servicio `musicapp-worker`; en el dashboard debe tener
+   `MUSICAPP_DATABASE_URL` apuntando a Postgres (referencia) y el mismo
+   `MUSICAPP_METRICS_TOKEN` que la API. Redis está definido como el recurso
+   `Redis`; en `musicapp-api` define `MUSICAPP_REDIS_URL` con la referencia a
+   `Redis.REDIS_URL`.
 7. **Arrancar API** (`/app/api`); el healthcheck `/readyz` debe responder 200.
 8. **Verificar**: `/healthz`, `/readyz`, login admin con TOTP, `/v1/me`,
    `/metrics` autenticado (si hay token) y una lectura de catálogo/búsqueda.

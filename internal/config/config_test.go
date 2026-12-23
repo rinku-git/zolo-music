@@ -61,6 +61,17 @@ func TestDefaultHTTPAddrHonorsPORT(t *testing.T) {
 	}
 }
 
+func TestDefaultWorkerMetricsAddrHonorsPORT(t *testing.T) {
+	t.Setenv("PORT", "10000")
+	if got := defaultWorkerMetricsAddr(); got != ":10000" {
+		t.Fatalf("defaultWorkerMetricsAddr = %q", got)
+	}
+	t.Setenv("PORT", "")
+	if got := defaultWorkerMetricsAddr(); got != ":9091" {
+		t.Fatalf("defaultWorkerMetricsAddr sin PORT = %q", got)
+	}
+}
+
 func TestEffectiveScalabilityDefaults(t *testing.T) {
 	var c Config
 	if c.EffectiveDBMaxConns() != DefaultDBMaxConns || c.EffectiveDBMinConns() != DefaultDBMinConns {

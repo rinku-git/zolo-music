@@ -111,7 +111,7 @@ func Load() Config {
 		MetricsToken:      getenv("MUSICAPP_METRICS_TOKEN", ""),
 		PprofEnabled:      boolEnv("MUSICAPP_PPROF_ENABLED", false),
 		PprofToken:        getenv("MUSICAPP_PPROF_TOKEN", ""),
-		WorkerMetricsAddr: getenv("MUSICAPP_WORKER_METRICS_ADDR", ":9091"),
+		WorkerMetricsAddr: getenv("MUSICAPP_WORKER_METRICS_ADDR", defaultWorkerMetricsAddr()),
 		// 60 minutos por defecto. Se conserva la variable histórica del worker.
 		ReconcileInterval:  durationUnitEnv("MUSICAPP_RECONCILE_INTERVAL_MINUTES", 60*time.Minute),
 		RetentionDays:      intEnv("MUSICAPP_HISTORY_RETENTION_DAYS", 365),
@@ -292,6 +292,15 @@ func defaultHTTPAddr() string {
 		return ":" + port
 	}
 	return ":8080"
+}
+
+// defaultWorkerMetricsAddr respeta el puerto que inyectan PaaS como Railway
+// para que el healthcheck /healthz apunte al contenedor del worker.
+func defaultWorkerMetricsAddr() string {
+	if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+		return ":" + port
+	}
+	return ":9091"
 }
 
 // loadDotEnv carga .env en desarrollo sin pisar variables ya definidas. En
